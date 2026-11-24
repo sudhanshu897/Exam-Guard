@@ -1,0 +1,19 @@
+# Build output
+target/
+
+# IDE files
+.idea/
+.vscode/
+*.iml
+
+# Logs aur OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Secrets
+.env
+application-local.properties
+
+# Uploaded files (agar app PDFs folder mein save karta hai)
+uploads/

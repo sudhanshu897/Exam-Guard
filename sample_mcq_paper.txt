@@ -1,0 +1,46 @@
+======================================================================
+SAMPLE MULTIPLE CHOICE QUESTION EXAMINATION PAPER
+Subject: General Computer Science & Data Structures
+Time Allowed: 15 Minutes
+Total Marks: 5
+======================================================================
+
+Q1. Which data structure follows the First In First Out (FIFO) order?
+A) Stack
+B) Queue
+C) Tree
+D) Graph
+Ans: B
+Explanation: A Queue follows the FIFO principle where the first element added is the first one removed.
+
+Q2. What is the time complexity of binary search algorithm on a sorted array of size N?
+A) O(1)
+B) O(N)
+C) O(log N)
+D) O(N log N)
+Ans: C
+Explanation: Binary search halves the search space in each iteration, resulting in O(log N) time complexity.
+
+Q3. In relational databases, what does the 'I' in ACID properties stand for?
+A) Indexing
+B) Integrity
+C) Isolation
+D) Inheritance
+Ans: C
+Explanation: ACID stands for Atomicity, Consistency, Isolation, and Durability.
+
+Q4. Which protocol is primarily used for secure, encrypted web communication?
+A) HTTP
+B) FTP
+C) HTTPS
+D) SMTP
+Ans: C
+Explanation: HTTPS (Hypertext Transfer Protocol Secure) encrypts communication using TLS/SSL.
+
+Q5. Which of the following is NOT an operating system?
+A) Linux
+B) Windows 11
+C) Oracle Database
+D) macOS
+Ans: C
+Explanation: Oracle Database is a Relational Database Management System (RDBMS), not an operating system.
