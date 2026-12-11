@@ -67,27 +67,21 @@ A comprehensive enterprise-grade **Spring Boot 3 + Spring Security + JWT** Compu
 
 ## 🚀 How to Run
 
+## 🚀 How to Run
+
 ### Method 1: IntelliJ IDEA / Eclipse / VS Code
+1. Open the project folder.
+2. Locate `src/main/java/com/examguard/cbt/CbtApplication.java`.
+3. Right-click and choose Run 'CbtApplication'.
+4. Open your browser to http://localhost:8080.
 
-
-### Prerequisites
-- Java 17+
-- Maven 3.8+
-
-### Steps
+### Method 2: Maven Command Line
 ```bash
 git clone https://github.com/sudhanshu897/Exam-Guard.git
 cd Exam-Guard
 mvn spring-boot:run
 ```
-Then open http://localhost:8080
-
-### Method 2: Maven Command Line
-```powershell
-cd "C:\Users\hi\.gemini\antigravity\scratch\cbt-exam-springboot"
-mvn spring-boot:run
-```
-Visit `http://localhost:8080`.
+Visit http://localhost:8080.
 
 ---
 
