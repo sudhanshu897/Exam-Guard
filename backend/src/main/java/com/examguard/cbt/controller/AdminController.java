@@ -3,11 +3,13 @@ package com.examguard.cbt.controller;
 import com.examguard.cbt.dto.auth.MessageResponse;
 import com.examguard.cbt.dto.test.AttemptSummaryDto;
 import com.examguard.cbt.dto.test.CreateTestRequest;
+import com.examguard.cbt.dto.test.FullResultResponse;
 import com.examguard.cbt.dto.test.TestSummaryDto;
 import com.examguard.cbt.model.User;
 import com.examguard.cbt.repository.UserRepository;
 import com.examguard.cbt.security.services.UserDetailsImpl;
 import com.examguard.cbt.service.AdminService;
+import com.examguard.cbt.service.StudentService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -25,10 +27,12 @@ import java.util.Map;
 public class AdminController {
 
     private final AdminService adminService;
+    private final StudentService studentService;
     private final UserRepository userRepository;
 
-    public AdminController(AdminService adminService, UserRepository userRepository) {
+    public AdminController(AdminService adminService, StudentService studentService, UserRepository userRepository) {
         this.adminService = adminService;
+        this.studentService = studentService;
         this.userRepository = userRepository;
     }
 
@@ -47,11 +51,11 @@ public class AdminController {
             @AuthenticationPrincipal UserDetailsImpl userDetails) {
 
         if (file == null || file.isEmpty()) {
-            return ResponseEntity.badRequest().body(MessageResponse.error("Please upload a valid PDF file."));
+            return ResponseEntity.badRequest().body(MessageResponse.error("Please upload a valid non-empty PDF file."));
         }
 
         try {
-            User admin = userRepository.findById(userDetails.getId()).orElse(null);
+            User admin = userDetails != null ? userRepository.findById(userDetails.getId()).orElse(null) : null;
             TestSummaryDto created = adminService.createTestFromPdf(
                     file, title, category, durationMinutes, positiveMarks, negativeMarks, proctorMode, admin
             );
@@ -110,6 +114,17 @@ public class AdminController {
     @GetMapping("/attempts")
     public ResponseEntity<List<AttemptSummaryDto>> getAttempts(@RequestParam(value = "testId", required = false) Long testId) {
         return ResponseEntity.ok(adminService.getAdminAttempts(testId));
+    }
+
+    /**
+     * Get detailed scorecard & proctoring audit for any student attempt
+     */
+    @GetMapping("/attempts/{attemptCode}")
+    public ResponseEntity<FullResultResponse> getAttemptDetails(
+            @PathVariable String attemptCode,
+            @AuthenticationPrincipal UserDetailsImpl userDetails) {
+        User admin = userDetails != null ? userRepository.findById(userDetails.getId()).orElse(null) : null;
+        return ResponseEntity.ok(studentService.getFullResult(attemptCode, admin));
     }
 
     /**

@@ -4,6 +4,17 @@
  */
 
 document.addEventListener('DOMContentLoaded', () => {
+  // Configurable Backend API Base URL (from config.js)
+  const API_BASE_URL = (window.APP_CONFIG && typeof window.APP_CONFIG.API_BASE_URL === 'string')
+    ? window.APP_CONFIG.API_BASE_URL.replace(/\/+$/, '')
+    : '';
+
+  function apiUrl(path) {
+    if (!path) return API_BASE_URL;
+    if (/^https?:\/\//i.test(path)) return path;
+    return `${API_BASE_URL}${path.startsWith('/') ? path : '/' + path}`;
+  }
+
   // Global App State
   let currentUser = null;
   let authToken = null;
@@ -121,19 +132,71 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function authFetch(url, options = {}) {
-    const headers = options.headers || {};
+    const headers = Object.assign({}, options.headers || {});
+    if (options.body instanceof FormData) {
+      delete headers['Content-Type'];
+      delete headers['content-type'];
+    }
     if (authToken) {
       headers['Authorization'] = `Bearer ${authToken}`;
     }
     options.headers = headers;
 
-    const res = await fetch(url, options);
+    const res = await fetch(apiUrl(url), options);
     if (res.status === 401) {
       logout();
       modalAuth.classList.add('active');
       throw new Error('Session expired. Please sign in again.');
     }
     return res;
+  }
+
+  async function parseErrorMessage(res, fallback) {
+    if (res.status === 403) {
+      return 'Access denied: you do not have permission to perform this action.';
+    }
+    if (res.status === 413) {
+      return 'File is too large. Maximum allowed upload size is 50MB.';
+    }
+    try {
+      const text = await res.text();
+      if (!text) return fallback || `Request failed (${res.status})`;
+      try {
+        const json = JSON.parse(text);
+        return json.message || json.error || fallback || `Request failed (${res.status})`;
+      } catch {
+        return text;
+      }
+    } catch {
+      return fallback || `Request failed (${res.status})`;
+    }
+  }
+
+  async function downloadWithAuth(path, fallbackFilename) {
+    try {
+      const res = await authFetch(path, { method: 'GET' });
+      if (!res.ok) {
+        const errMsg = await parseErrorMessage(res, `Download failed (${res.status})`);
+        throw new Error(errMsg);
+      }
+      const blob = await res.blob();
+      let filename = fallbackFilename;
+      const disp = res.headers.get('Content-Disposition');
+      if (disp) {
+        const match = disp.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+        if (match && match[1]) filename = decodeURIComponent(match[1]);
+      }
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objectUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch (err) {
+      alert(err.message);
+    }
   }
 
   function showView(viewName) {
@@ -201,7 +264,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const password = document.getElementById('login-password').value;
 
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password })
@@ -234,7 +297,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const role = document.getElementById('signup-role').value;
 
     try {
-      const res = await fetch('/api/auth/signup', {
+      const res = await fetch(apiUrl('/api/auth/signup'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fullName, username, email, password, role })
@@ -263,7 +326,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const u = btn.getAttribute('data-user');
       const p = btn.getAttribute('data-pass');
       try {
-        const res = await fetch('/api/auth/login', {
+        const res = await fetch(apiUrl('/api/auth/login'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username: u, password: p })
@@ -339,9 +402,9 @@ document.addEventListener('DOMContentLoaded', () => {
           <span class="test-chip">👥 ${t.attemptCount} Attempts</span>
         </div>
         <div style="display: flex; gap: 8px; margin-top: auto;">
-          <a href="/api/export/excel/test/${t.id}" class="btn btn-secondary" style="flex: 1; font-size: 12px; padding: 6px 10px;">
+          <button type="button" class="btn btn-secondary btn-admin-export-excel" data-id="${t.id}" style="flex: 1; font-size: 12px; padding: 6px 10px;">
             📥 Excel
-          </a>
+          </button>
           <button class="btn btn-secondary btn-admin-toggle-test" data-id="${t.id}" style="font-size: 12px; padding: 6px 10px;">
             ${t.active ? 'Disable' : 'Enable'}
           </button>
@@ -351,6 +414,13 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `).join('');
+
+    list.querySelectorAll('.btn-admin-export-excel').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        downloadWithAuth(`/api/export/excel/test/${id}`, `Results-Test-${id}.xlsx`);
+      });
+    });
 
     list.querySelectorAll('.btn-admin-toggle-test').forEach(btn => {
       btn.addEventListener('click', async () => {
@@ -426,20 +496,69 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelector('[data-admin-tab="upload"]').click();
   });
 
+  document.getElementById('btn-admin-export-all-excel').addEventListener('click', (e) => {
+    e.preventDefault();
+    downloadWithAuth('/api/export/excel/all', 'All-Exam-Results.xlsx');
+  });
+
   // Admin Upload PDF Form
   const adminFileInput = document.getElementById('admin-file-input');
+  const adminDropzone = document.getElementById('admin-dropzone');
   const adminSelectedFileLabel = document.getElementById('admin-selected-file-label');
+  const adminUploadError = document.getElementById('admin-upload-error');
+  let droppedPdfFile = null;
+
+  function setSelectedPdf(file) {
+    if (!file) return;
+    droppedPdfFile = file;
+    adminSelectedFileLabel.textContent = `Selected: ${file.name} (${Math.round(file.size / 1024)} KB)`;
+    if (adminUploadError) adminUploadError.style.display = 'none';
+  }
 
   adminFileInput.addEventListener('change', (e) => {
     if (e.target.files.length > 0) {
-      adminSelectedFileLabel.textContent = `Selected: ${e.target.files[0].name} (${Math.round(e.target.files[0].size / 1024)} KB)`;
+      setSelectedPdf(e.target.files[0]);
     }
   });
 
+  if (adminDropzone) {
+    ['dragenter', 'dragover'].forEach(evt => {
+      adminDropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        adminDropzone.classList.add('dragover');
+      });
+    });
+    ['dragleave', 'drop'].forEach(evt => {
+      adminDropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        adminDropzone.classList.remove('dragover');
+      });
+    });
+    adminDropzone.addEventListener('drop', (e) => {
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        setSelectedPdf(e.dataTransfer.files[0]);
+      }
+    });
+  }
+
   document.getElementById('admin-upload-pdf-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!adminFileInput.files || adminFileInput.files.length === 0) {
-      alert('Please choose an MCQ PDF file to upload.');
+    if (adminUploadError) adminUploadError.style.display = 'none';
+
+    const fileToUpload = (adminFileInput.files && adminFileInput.files.length > 0)
+      ? adminFileInput.files[0]
+      : droppedPdfFile;
+
+    if (!fileToUpload) {
+      const msg = 'Please choose an MCQ PDF file to upload.';
+      if (adminUploadError) {
+        adminUploadError.textContent = msg;
+        adminUploadError.style.display = 'block';
+      } else {
+        alert(msg);
+      }
       return;
     }
 
@@ -448,13 +567,13 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.textContent = 'Studying PDF with Apache PDFBox...';
 
     const formData = new FormData();
-    formData.append('file', adminFileInput.files[0]);
+    formData.append('file', fileToUpload);
     formData.append('title', document.getElementById('admin-upload-title').value);
-    formData.append('category', document.getElementById('admin-upload-category').value);
-    formData.append('durationMinutes', document.getElementById('admin-upload-duration').value);
-    formData.append('positiveMarks', document.getElementById('admin-upload-pos-marks').value);
-    formData.append('negativeMarks', document.getElementById('admin-upload-neg-marks').value);
-    formData.append('proctorMode', document.getElementById('admin-upload-proctor').value);
+    formData.append('category', document.getElementById('admin-upload-category').value || 'Computer Science');
+    formData.append('durationMinutes', document.getElementById('admin-upload-duration').value || '15');
+    formData.append('positiveMarks', document.getElementById('admin-upload-pos-marks').value || '1.0');
+    formData.append('negativeMarks', document.getElementById('admin-upload-neg-marks').value || '0.0');
+    formData.append('proctorMode', document.getElementById('admin-upload-proctor').value || 'strict');
 
     try {
       const res = await authFetch('/api/admin/tests/upload', {
@@ -462,15 +581,23 @@ document.addEventListener('DOMContentLoaded', () => {
         body: formData
       });
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'Failed to create test from PDF');
+      if (!res.ok) {
+        const errMsg = await parseErrorMessage(res, 'Failed to create test from PDF');
+        throw new Error(errMsg);
+      }
 
+      const data = await res.json();
       alert(`Success! Created exam "${data.title}" with ${data.questionCount} questions.`);
       document.getElementById('admin-upload-pdf-form').reset();
       adminSelectedFileLabel.textContent = '';
+      droppedPdfFile = null;
       document.querySelector('[data-admin-tab="tests"]').click();
       loadAdminDashboard();
     } catch (err) {
+      if (adminUploadError) {
+        adminUploadError.textContent = err.message;
+        adminUploadError.style.display = 'block';
+      }
       alert(err.message);
     } finally {
       btn.disabled = false;
@@ -576,12 +703,19 @@ document.addEventListener('DOMContentLoaded', () => {
           <button class="btn btn-secondary btn-view-full-result" data-code="${a.attemptCode}" style="padding: 4px 8px; font-size: 11px;">
             Analytics
           </button>
-          <a href="/api/export/pdf/${a.attemptCode}" class="btn btn-primary" style="padding: 4px 8px; font-size: 11px; text-decoration: none;">
+          <button type="button" class="btn btn-primary btn-student-export-pdf" data-code="${a.attemptCode}" style="padding: 4px 8px; font-size: 11px;">
             PDF
-          </a>
+          </button>
         </td>
       </tr>
     `).join('');
+
+    tbody.querySelectorAll('.btn-student-export-pdf').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const code = btn.getAttribute('data-code');
+        downloadWithAuth(`/api/export/pdf/${code}`, `Scorecard-${code.substring(0, 8)}.pdf`);
+      });
+    });
 
     tbody.querySelectorAll('.btn-view-full-result').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -895,10 +1029,13 @@ document.addEventListener('DOMContentLoaded', () => {
      ========================================================= */
   async function openResultScorecard(attemptCode) {
     try {
-      const url = (currentUser.role === 'ROLE_ADMIN')
-        ? `/api/student/attempts/${attemptCode}` // Admin has permission through service
+      const url = (currentUser && currentUser.role === 'ROLE_ADMIN')
+        ? `/api/admin/attempts/${attemptCode}`
         : `/api/student/attempts/${attemptCode}`;
       const res = await authFetch(url);
+      if (!res.ok) {
+        throw new Error(await parseErrorMessage(res, 'Failed to load scorecard'));
+      }
       const fullResult = await res.json();
       displayResultScorecard(fullResult);
     } catch (e) {
@@ -999,7 +1136,12 @@ document.addEventListener('DOMContentLoaded', () => {
     renderDetailedQuestionReviews('all');
 
     // PDF Download Link
-    document.getElementById('btn-download-pdf-scorecard').href = `/api/export/pdf/${a.attemptCode}`;
+    const pdfBtn = document.getElementById('btn-download-pdf-scorecard');
+    pdfBtn.href = '#';
+    pdfBtn.onclick = (e) => {
+      e.preventDefault();
+      downloadWithAuth(`/api/export/pdf/${a.attemptCode}`, `Scorecard-${a.attemptCode.substring(0, 8)}.pdf`);
+    };
 
     showView('results');
   }

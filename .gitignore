@@ -1,19 +1,28 @@
 # Build output
 target/
+backend/target/
 
 # IDE files
 .idea/
 .vscode/
 *.iml
 
-# Logs aur OS files
+# Frontend / Node (if using a dev server or tooling)
+node_modules/
+frontend/node_modules/
+dist/
+.dist/
+
+# Logs and OS files
 *.log
 .DS_Store
 Thumbs.db
 
-# Secrets
+# Secrets and local overrides
 .env
 application-local.properties
+backend/src/main/resources/application-local.properties
 
-# Uploaded files (agar app PDFs folder mein save karta hai)
+# Uploaded files
 uploads/
+backend/uploads/

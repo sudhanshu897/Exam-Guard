@@ -3,6 +3,7 @@ package com.examguard.cbt.service;
 import com.examguard.cbt.model.ExamQuestion;
 import com.examguard.cbt.model.Question;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -25,6 +26,10 @@ public class PdfParserService {
             PDFTextStripper stripper = new PDFTextStripper();
             stripper.setSortByPosition(true);
             return stripper.getText(document);
+        } catch (InvalidPasswordException e) {
+            throw new IllegalArgumentException("The uploaded PDF is password-protected and cannot be read.");
+        } catch (IOException e) {
+            throw new IllegalArgumentException("Invalid or corrupted PDF file: " + e.getMessage());
         }
     }
 
@@ -43,10 +48,16 @@ public class PdfParserService {
         Matcher matcher = qPattern.matcher(text);
 
         List<MatchInfo> matches = new ArrayList<>();
+        int fallbackSeq = 1;
         while (matcher.find()) {
             String numStr = matcher.group(1) != null ? matcher.group(1) :
                     (matcher.group(2) != null ? matcher.group(2) : matcher.group(3));
-            int qNum = Integer.parseInt(numStr);
+            Integer parsed = safeParseInt(numStr);
+            if (parsed == null) {
+                continue; // Skip non-question huge numbers like timestamps/IDs
+            }
+            int qNum = parsed > 0 ? parsed : fallbackSeq;
+            fallbackSeq++;
             matches.add(new MatchInfo(matcher.start(), matcher.end(), qNum));
         }
 
@@ -188,12 +199,23 @@ public class PdfParserService {
         Matcher pairMatcher = pairPattern.matcher(targetText);
 
         while (pairMatcher.find()) {
-            int qNum = Integer.parseInt(pairMatcher.group(1));
-            int optIdx = charToIndex(pairMatcher.group(2));
-            keyMap.put(qNum, optIdx);
+            Integer qNum = safeParseInt(pairMatcher.group(1));
+            if (qNum != null) {
+                int optIdx = charToIndex(pairMatcher.group(2));
+                keyMap.put(qNum, optIdx);
+            }
         }
 
         return keyMap;
+    }
+
+    private Integer safeParseInt(String val) {
+        if (val == null || val.length() > 6) return null;
+        try {
+            return Integer.parseInt(val);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private List<Question> fallbackParagraphParser(String text) {

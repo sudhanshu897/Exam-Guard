@@ -1,94 +1,98 @@
-# 🛡️ ExamGuard CBT - Spring Boot & JWT Proctored Examination Platform
+# ExamGuard CBT - Proctored Examination & Analytics Platform
 
-A comprehensive enterprise-grade **Spring Boot 3 + Spring Security + JWT** Computer-Based Testing (CBT) platform. Features server-side MCQ PDF parsing with **Apache PDFBox**, role-based access control (**Admin** and **Student**), real-time tab-switch anti-cheating proctoring, visual performance analytics with **Chart.js**, global and test-wise **Leaderboards**, and **PDF & Excel (.xlsx)** report exports.
-
----
-
-## 🌟 Key Features
-
-### 1. 🔐 Spring Security & JWT Authentication
-- **Role-Based Access Control**:
-  - `ROLE_ADMIN`: Create tests from PDF/manual input, toggle exams, view all candidate attempts, export full data.
-  - `ROLE_STUDENT`: Browse active tests, take proctored examinations, view scorecards, access attempt history.
-- **Stateless JWT Tokens**: Signed with HMAC-SHA256, validated via `AuthTokenFilter`.
-- **Pre-Seeded Demo Accounts**:
-  - **Admin**: `admin` / `admin123`
-  - **Student**: `student` / `student123` (or `priya` / `student123`)
-
-### 2. 👑 Admin Dashboard
-- **MCQ PDF Study & Convert**: Upload any question bank or MCQ exam paper PDF. Apache PDFBox extracts the text, groups options, detects answer keys, and categorizes subject topics.
-- **Manual Test Creation**: Create exams with custom duration, positive marks, negative penalty, and category.
-- **Exam Management**: Enable/disable exams, view question counts and total submissions.
-- **Candidate Submissions & Proctoring Audits**: Table of all student attempts with score, accuracy, tab switches, and integrity status.
-- **1-Click Excel Export**: Export all exam submissions to `.xlsx` using Apache POI.
-
-### 3. 🎓 Student Portal & Past Attempts
-- **Available Exams**: Browse active tests with difficulty, duration, question count, and proctoring strictness.
-- **Past Attempts History**: Review past scores, accuracy, completion time, and tab violations.
-- **Certified PDF Download**: Download a certified PDF scorecard anytime.
-
-### 4. 🛡️ Strict Tab-Switch Anti-Cheating Engine
-- Real-time client-to-server violation monitoring (`visibilitychange` & `window.blur` $\rightarrow$ `POST /api/student/attempts/{code}/violation`).
-- **Strict Auto-Submit Mode**: The moment a student attempts to switch tabs or minimize the test window, an audio alert sounds, the exam is immediately locked, and the test is auto-submitted as a violation with server-side audit logs.
-
-### 5. 📊 Result Analytics & Visual Charts (Chart.js)
-- **Question Breakdown Chart**: Doughnut chart showing Correct, Incorrect, and Unattempted questions.
-- **Topic-Wise Performance Chart & Table**: Accuracy percentage for each subject topic (e.g. Data Structures, Algorithms, OS, Databases).
-- **Proctoring Audit Log**: Full timestamped log of each tab switch violation.
-- **Detailed Question Review**: Filter by Correct, Incorrect, or Unattempted with explanations.
-
-### 6. 🏆 Leaderboard
-- Filterable by specific exam or Global Leaderboard (all exams).
-- Ranked by Score (DESC), Accuracy (DESC), and Completion Speed (ASC).
-- Highlights clean attempts vs flagged candidates.
-
-### 7. 📥 Export Formats
-- **Scorecard PDF Export**: Formatted official report generated using OpenPDF (`/api/export/pdf/{attemptCode}`).
-- **Excel (.xlsx) Export**: Full spreadsheet export generated using Apache POI (`/api/export/excel/test/{id}` or `/api/export/excel/all`).
+A full-stack **Spring Boot 3 + Spring Security + JWT** Computer-Based Testing (CBT) platform with server-side MCQ PDF parsing (**Apache PDFBox**), role-based access control (**Admin** and **Student**), real-time tab-switch anti-cheating proctoring, visual performance analytics (**Chart.js**), global and test-wise **Leaderboards**, and **PDF & Excel (.xlsx)** exports.
 
 ---
 
-## 🏗️ Architecture & Technologies
+## Project Structure
 
-- **Backend**:
-  - Java 17+ / Spring Boot 3.3.4
-  - Spring Security 6 (Stateless JWT, BCryptPasswordEncoder)
-  - Spring Data JPA with H2 In-Memory Database (`jdbc:h2:mem:cbtdb`)
-  - Apache PDFBox 2.0.31 (PDF Study & Text Extraction)
-  - Apache POI 5.2.5 (Excel `.xlsx` Generation)
-  - OpenPDF 1.3.40 (Certified PDF Scorecard Generation)
-  - JJWT 0.11.5 (JSON Web Token)
-- **Frontend** (in `src/main/resources/static/`):
-  - `index.html`: Responsive single-page application (Landing, Admin, Student, Exam, Results, Leaderboard)
-  - `style.css`: Clean modern stylesheet with dark hero accents, question palette, and print layout
-  - `app.js`: REST client managing JWT token headers, timer, tab proctoring, and Chart.js analytics
+```text
+.
+├── backend/                  # Spring Boot 3.3.4 (Java 17+) REST API & Proctoring Engine
+│   ├── pom.xml
+│   ├── run.ps1
+│   └── src/
+│       └── main/
+│           ├── java/com/examguard/cbt/
+│           └── resources/
+│               └── application.properties
+├── frontend/                 # Vanilla HTML / CSS / JS SPA
+│   ├── config.js             # Single configurable API_BASE_URL
+│   ├── index.html
+│   ├── style.css
+│   └── app.js
+├── sample_mcq.pdf            # Sample MCQ PDF for testing admin upload
+├── sample_mcq_paper.txt      # Sample MCQ text file
+├── .gitignore
+└── README.md
+```
 
 ---
 
-## 🚀 How to Run
+## Key Features
 
-## 🚀 How to Run
+- **Spring Security & JWT Authentication**: Stateless HMAC-SHA256 JWT tokens with BCrypt password hashing and `ROLE_ADMIN` / `ROLE_STUDENT` access control.
+- **Admin Dashboard**: Upload MCQ PDFs (parsed server-side with Apache PDFBox), manage exams, review student submissions and proctoring violations, and export results to Excel (`.xlsx`).
+- **Student Portal & CBT Runner**: Browse active exams, take timed exams with question palette navigation, and view past attempt history.
+- **Strict Tab-Switch Anti-Cheating**: Monitors `visibilitychange` and `window.blur` events in real time (`POST /api/student/attempts/{attemptCode}/violation`) and auto-submits on tab switch under strict mode.
+- **Result Analytics & Charts**: Doughnut and bar charts (Chart.js) for score breakdown and topic-wise accuracy, plus question-by-question review.
+- **Leaderboard**: Global and exam-specific rankings by score, accuracy, and completion time.
+- **PDF & Excel Exports**: Download certified PDF scorecards (OpenPDF) and Excel spreadsheets (Apache POI).
 
-### Method 1: IntelliJ IDEA / Eclipse / VS Code
-1. Open the project folder.
-2. Locate `src/main/java/com/examguard/cbt/CbtApplication.java`.
-3. Right-click and choose Run 'CbtApplication'.
-4. Open your browser to http://localhost:8080.
+---
 
-### Method 2: Maven Command Line
+## How to Run
+
+### 1. Run Backend Only (also serves `/frontend` on `http://localhost:8080`)
+
+The backend is configured to serve the `/frontend` directory directly (`spring.web.resources.static-locations=file:../frontend/,file:frontend/,classpath:/static/`) so you can run a single command to start everything:
+
 ```bash
-git clone https://github.com/sudhanshu897/Exam-Guard.git
-cd Exam-Guard
+cd backend
 mvn spring-boot:run
 ```
-Visit http://localhost:8080.
+
+Then open `http://localhost:8080` in your browser.
+
+*(You can also open `backend/pom.xml` in IntelliJ IDEA / Eclipse / VS Code and run `com.examguard.cbt.CbtApplication` with `backend` as the working directory.)*
+
+### 2. Run Backend and Frontend Separately
+
+#### Start the Backend (`http://localhost:8080`)
+```bash
+cd backend
+mvn spring-boot:run
+```
+
+#### Start the Frontend on a Separate Port (e.g. `http://localhost:5500` or `http://localhost:3000`)
+Serve the `frontend/` folder with any static HTTP server:
+
+```bash
+cd frontend
+# Option A: Python
+python -m http.server 5500
+
+# Option B: Node.js (npx)
+npx serve -l 5500
+```
+
+Then open `http://localhost:5500` in your browser.
+
+#### Configuring the API Base URL (`frontend/config.js`)
+All frontend API requests use `window.APP_CONFIG.API_BASE_URL` defined in `frontend/config.js`:
+- When served from the Spring Boot backend on port `8080`, `API_BASE_URL` defaults to `""` (same origin).
+- When served from another port (e.g., `5500` or `3000`), it defaults to `http://localhost:8080`.
+- To point the frontend at a different host or port, edit `API_BASE_URL` in `frontend/config.js`.
+- CORS allowed origins can be configured in `backend/src/main/resources/application.properties` via `examguard.cors.allowed-origin-patterns`.
 
 ---
 
-## 🔑 Quick Test Credentials
+## Quick Test Credentials
 
-| Role | Username | Password | Access Privileges |
+Pre-seeded automatically on startup in the H2 in-memory database:
+
+| Role | Username | Password | Capabilities |
 | :--- | :--- | :--- | :--- |
-| **Admin** | `admin` | `admin123` | PDF Upload, Test Management, All Results, Excel Export |
-| **Student** | `student` | `student123` | Attempt Exams, Tab-Switch Proctoring, Scorecards, History |
-| **Student (Priya)** | `priya` | `student123` | Pre-seeded with 1 past attempt on CS Test (Leaderboard #1) |
+| **Admin** | `admin` | `admin123` | Upload MCQ PDFs, manage exams, view all results, export Excel |
+| **Student** | `student` | `student123` | Attempt CBT exams, view analytics & history, download PDF scorecard |
+| **Student** | `priya` | `student123` | Pre-seeded with a completed CS attempt for leaderboard testing |
