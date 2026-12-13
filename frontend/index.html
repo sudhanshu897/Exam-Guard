@@ -1,18 +1,32 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ExamGuard CBT - Proctored Examination & Analytics Platform</title>
+  <title>ExamGuard CBT - Proctored Examination &amp; Analytics Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <!-- Chart.js for Visual Result Analytics -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
 
-  <!-- Top Navigation Bar -->
+  <!-- Loading Spinner Overlay -->
+  <div id="global-spinner" class="spinner-overlay" aria-hidden="true">
+    <div class="spinner-ring"></div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" aria-live="polite"></div>
+
+  <!-- =========================================================
+       TOP NAVIGATION BAR
+       ========================================================= -->
   <header class="app-header">
     <div class="container header-inner">
+
+      <!-- Brand -->
       <div class="brand">
         <div class="brand-icon">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -27,19 +41,17 @@
         <span class="brand-badge" id="role-badge">Spring Security + JWT</span>
       </div>
 
-      <!-- Navigation Links for Logged-in User -->
+      <!-- Desktop Nav Links -->
       <nav class="nav-links" id="main-nav" style="display: none;">
-        <!-- Admin Links -->
         <button class="nav-link-btn" id="nav-admin-dash" style="display: none;">Admin Dashboard</button>
-        <!-- Student Links -->
         <button class="nav-link-btn" id="nav-student-exams" style="display: none;">Available Exams</button>
         <button class="nav-link-btn" id="nav-student-history" style="display: none;">My Attempts</button>
-        <!-- Common Links -->
         <button class="nav-link-btn" id="nav-leaderboard">Leaderboard</button>
       </nav>
 
+      <!-- Header Right Actions -->
       <div class="header-actions">
-        <!-- Live Tab Switch Counter in Header (Visible during active exam) -->
+        <!-- Exam: tab switch counter -->
         <div id="header-tab-counter" class="badge badge-proctor" style="display: none;">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
@@ -48,18 +60,38 @@
           Tab Switches: <span id="header-switch-count" style="font-weight: 800;">0</span>
         </div>
 
-        <button id="btn-fullscreen-toggle" class="btn btn-secondary" title="Toggle Fullscreen" style="display: none;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <!-- Exam: fullscreen toggle -->
+        <button id="btn-fullscreen-toggle" class="btn btn-secondary btn-icon" title="Toggle Fullscreen" style="display: none;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
           </svg>
-          Fullscreen
+          <span class="btn-label">Fullscreen</span>
         </button>
 
-        <!-- User Profile & Auth Controls -->
+        <!-- Dark/Light Mode Toggle -->
+        <button id="btn-dark-toggle" class="btn btn-secondary btn-icon" title="Toggle Dark Mode" aria-label="Toggle dark mode">
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+        </button>
+
+        <!-- Auth Controls (logged out) -->
         <div id="auth-controls">
           <button id="btn-open-auth" class="btn btn-primary">Login / Sign Up</button>
         </div>
 
+        <!-- User Controls (logged in) -->
         <div id="user-controls" style="display: none; align-items: center; gap: 10px;">
           <div class="user-pill">
             <div class="avatar-small" id="nav-avatar">U</div>
@@ -70,12 +102,43 @@
           </div>
           <button id="btn-logout" class="btn btn-secondary" style="padding: 6px 12px; font-size: 12px;">Logout</button>
         </div>
+
+        <!-- Hamburger (mobile) -->
+        <button id="btn-hamburger" class="btn btn-secondary btn-icon hamburger-btn" aria-label="Open menu" aria-expanded="false">
+          <svg class="ham-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="3" y1="6"  x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+          <svg class="ham-close" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:none;">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Nav Drawer -->
+    <div id="mobile-nav-drawer" class="mobile-nav-drawer" aria-hidden="true">
+      <div class="mobile-nav-inner">
+        <button class="nav-link-btn mobile-nav-link" id="mob-nav-admin-dash" style="display:none;">Admin Dashboard</button>
+        <button class="nav-link-btn mobile-nav-link" id="mob-nav-student-exams" style="display:none;">Available Exams</button>
+        <button class="nav-link-btn mobile-nav-link" id="mob-nav-student-history" style="display:none;">My Attempts</button>
+        <button class="nav-link-btn mobile-nav-link" id="mob-nav-leaderboard">Leaderboard</button>
+        <hr class="mobile-nav-sep">
+        <div id="mob-auth-controls">
+          <button class="btn btn-primary" style="width:100%;" onclick="document.getElementById('modal-auth').classList.add('active'); closeMobileNav();">Login / Sign Up</button>
+        </div>
+        <div id="mob-user-controls" style="display:none;">
+          <button class="btn btn-secondary" style="width:100%;" id="mob-btn-logout">Logout</button>
+        </div>
       </div>
     </div>
   </header>
 
+
   <!-- =========================================================
-       VIEW 0: Welcome / Landing Screen (When logged out)
+       VIEW 0: Landing Screen
        ========================================================= -->
   <main id="view-landing" class="app-view active">
     <div class="container">
@@ -88,17 +151,16 @@
         </div>
         <h2 class="hero-title">Next-Gen Proctored <span>CBT Platform</span> with PDF Parsing</h2>
         <p class="hero-subtitle">Upload MCQ PDFs to generate instant Computer-Based Tests, monitor tab-switching in real-time with automatic submission, analyze topic-wise performance with visual charts, and export reports in PDF and Excel.</p>
-        
-        <div style="display: flex; justify-content: center; gap: 14px; margin-top: 24px; flex-wrap: wrap;">
+
+        <div class="hero-cta-row">
           <button class="btn btn-primary btn-lg" onclick="document.getElementById('modal-auth').classList.add('active');">
             Get Started (Sign In / Register) →
           </button>
         </div>
 
-        <!-- 1-Click Quick Demo Sign-in for immediate testing -->
         <div class="demo-login-box">
-          <p style="font-size: 13px; font-weight: 700; color: #475569; margin-bottom: 8px;">🚀 Quick 1-Click Demo Accounts:</p>
-          <div style="display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;">
+          <p class="demo-label">🚀 Quick 1-Click Demo Accounts:</p>
+          <div class="demo-btn-row">
             <button class="btn btn-secondary btn-demo-login" data-user="admin" data-pass="admin123">
               👑 Login as Admin (Prof. Sharma)
             </button>
@@ -106,7 +168,7 @@
               🎓 Login as Student (Aryan Patel)
             </button>
           </div>
-          <p style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">Pre-seeded in H2 Database with BCrypt hashing and JWT authentication.</p>
+          <p class="demo-hint">Pre-seeded in H2 Database with BCrypt hashing and JWT authentication.</p>
         </div>
       </div>
 
@@ -123,7 +185,7 @@
         </div>
         <div class="feature-box">
           <div class="feature-icon">📊</div>
-          <h4 class="feature-title">Topic Analytics & Charts</h4>
+          <h4 class="feature-title">Topic Analytics &amp; Charts</h4>
           <p class="feature-desc">Interactive visual charts with Chart.js showing score distribution, question accuracy, and topic strengths/weaknesses.</p>
         </div>
         <div class="feature-box">
@@ -133,7 +195,7 @@
         </div>
         <div class="feature-box">
           <div class="feature-icon">📥</div>
-          <h4 class="feature-title">PDF & Excel (.xlsx) Exports</h4>
+          <h4 class="feature-title">PDF &amp; Excel (.xlsx) Exports</h4>
           <p class="feature-desc">Export certified Scorecards in PDF (OpenPDF) or export complete candidate results to Excel spreadsheets (Apache POI).</p>
         </div>
         <div class="feature-box">
@@ -145,34 +207,35 @@
     </div>
   </main>
 
+
   <!-- =========================================================
-       VIEW 1: Admin Dashboard (Upload PDF, Tests, Attempts)
+       VIEW 1: Admin Dashboard
        ========================================================= -->
   <main id="view-admin" class="app-view">
     <div class="container">
       <div class="preview-header-bar">
         <div>
-          <h2 style="font-size: 24px; font-weight: 800; color: #0f172a;">Admin Control Center</h2>
-          <p style="font-size: 14px; color: var(--text-muted);">Manage exams, upload MCQ PDFs, and monitor student proctoring reports.</p>
+          <h2 class="view-title">Admin Control Center</h2>
+          <p class="view-subtitle">Manage exams, upload MCQ PDFs, and monitor student proctoring reports.</p>
         </div>
-        <div style="display: flex; gap: 10px;">
+        <div class="header-bar-actions">
           <a href="/api/export/excel/all" id="btn-admin-export-all-excel" class="btn btn-secondary">
             📥 Export All Results to Excel (.xlsx)
           </a>
           <button id="btn-admin-create-test-trigger" class="btn btn-primary">
-            + Upload PDF & Create Exam
+            + Upload PDF &amp; Create Exam
           </button>
         </div>
       </div>
 
-      <!-- Admin Summary Statistics Row -->
+      <!-- Stats Row -->
       <div class="stats-cards-grid" id="admin-stats-row">
         <div class="stat-card">
           <div id="admin-stat-tests" class="stat-value time">0</div>
           <div class="stat-label">Total CBT Exams</div>
         </div>
         <div class="stat-card">
-          <div id="admin-stat-questions" class="stat-value" style="color: #6366f1;">0</div>
+          <div id="admin-stat-questions" class="stat-value" style="color: var(--primary);">0</div>
           <div class="stat-label">Total Questions</div>
         </div>
         <div class="stat-card">
@@ -185,28 +248,26 @@
         </div>
       </div>
 
-      <!-- Admin Tabs Navigation -->
+      <!-- Admin Tabs -->
       <div class="filter-tabs" style="margin-top: 24px;">
         <button class="filter-tab active" data-admin-tab="tests">Exams Created (<span id="admin-tab-tests-count">0</span>)</button>
         <button class="filter-tab" data-admin-tab="attempts">Student Submissions (<span id="admin-tab-attempts-count">0</span>)</button>
         <button class="filter-tab" data-admin-tab="upload">Upload PDF / New Exam</button>
       </div>
 
-      <!-- Tab Content 1: Exams List -->
+      <!-- Tab: Exams List -->
       <div id="admin-tab-content-tests" class="admin-tab-content">
-        <div class="tests-grid" id="admin-tests-list">
-          <!-- Populated dynamically -->
-        </div>
+        <div class="tests-grid" id="admin-tests-list"></div>
       </div>
 
-      <!-- Tab Content 2: Student Submissions & Proctoring Audits -->
+      <!-- Tab: Student Submissions -->
       <div id="admin-tab-content-attempts" class="admin-tab-content" style="display: none;">
         <div class="audit-log-section">
           <div class="section-head">
             <h3>Recent Student Submissions</h3>
-            <span style="font-size: 12px; color: var(--text-muted);">Real-time server records</span>
+            <span class="section-meta">Real-time server records</span>
           </div>
-          <div style="overflow-x: auto;">
+          <div class="table-scroll">
             <table class="audit-table">
               <thead>
                 <tr>
@@ -221,47 +282,45 @@
                   <th>Action</th>
                 </tr>
               </thead>
-              <tbody id="admin-attempts-tbody">
-                <!-- Populated dynamically -->
-              </tbody>
+              <tbody id="admin-attempts-tbody"></tbody>
             </table>
           </div>
         </div>
       </div>
 
-      <!-- Tab Content 3: Upload PDF Form -->
+      <!-- Tab: Upload PDF Form -->
       <div id="admin-tab-content-upload" class="admin-tab-content" style="display: none;">
         <div class="upload-card">
-          <h3 style="font-size: 18px; font-weight: 700; margin-bottom: 16px;">Upload MCQ PDF & Convert to CBT</h3>
+          <h3 class="upload-card-title">Upload MCQ PDF &amp; Convert to CBT</h3>
           <form id="admin-upload-pdf-form">
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
-              <div>
-                <label style="font-size: 13px; font-weight: 600;">Exam Title (optional, defaults to filename):</label>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label">Exam Title <span class="form-hint">(optional)</span></label>
                 <input type="text" id="admin-upload-title" class="input-field" placeholder="e.g. Operating Systems Final Exam">
               </div>
-              <div>
-                <label style="font-size: 13px; font-weight: 600;">Category / Subject:</label>
+              <div class="form-group">
+                <label class="form-label">Category / Subject</label>
                 <input type="text" id="admin-upload-category" class="input-field" value="Computer Science">
               </div>
             </div>
 
-            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px;">
-              <div>
-                <label style="font-size: 13px; font-weight: 600;">Duration (minutes):</label>
+            <div class="form-grid-3">
+              <div class="form-group">
+                <label class="form-label">Duration (minutes)</label>
                 <input type="number" id="admin-upload-duration" class="input-field" value="15" min="1" max="180">
               </div>
-              <div>
-                <label style="font-size: 13px; font-weight: 600;">Marks per Correct:</label>
+              <div class="form-group">
+                <label class="form-label">Marks per Correct</label>
                 <input type="number" id="admin-upload-pos-marks" class="input-field" value="1.0" min="0.5" step="0.5">
               </div>
-              <div>
-                <label style="font-size: 13px; font-weight: 600;">Negative Penalty:</label>
+              <div class="form-group">
+                <label class="form-label">Negative Penalty</label>
                 <input type="number" id="admin-upload-neg-marks" class="input-field" value="0.25" min="0" step="0.25">
               </div>
             </div>
 
-            <div style="margin-bottom: 20px;">
-              <label style="font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px;">Anti-Cheating Proctor Rule:</label>
+            <div class="form-group" style="margin-bottom: 20px;">
+              <label class="form-label">Anti-Cheating Proctor Rule</label>
               <select id="admin-upload-proctor" class="input-field">
                 <option value="strict">Strict Mode (Instant auto-submit upon first tab switch)</option>
                 <option value="warning">1 Grace Warning (Auto-submits on second tab switch)</option>
@@ -271,18 +330,18 @@
 
             <div id="admin-dropzone" class="dropzone" style="margin-bottom: 20px;">
               <div class="dropzone-icon">📄</div>
-              <h4 style="font-size: 16px; font-weight: 700; margin-bottom: 4px;">Select or Drop MCQ PDF</h4>
-              <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">Supports standard formatted MCQ PDFs with answer keys</p>
+              <h4 class="dropzone-title">Select or Drop MCQ PDF</h4>
+              <p class="dropzone-hint">Supports standard formatted MCQ PDFs with answer keys</p>
               <button type="button" class="btn btn-secondary" onclick="document.getElementById('admin-file-input').click()">Browse PDF File</button>
               <input type="file" id="admin-file-input" style="display: none;" accept=".pdf">
-              <p id="admin-selected-file-label" style="margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--primary);"></p>
+              <p id="admin-selected-file-label" class="file-selected-label"></p>
             </div>
 
-            <div id="admin-upload-error" style="display: none; background: #fee2e2; color: #991b1b; padding: 10px 14px; border-radius: var(--radius-sm); font-size: 13px; margin-bottom: 16px;"></div>
+            <div id="admin-upload-error" class="form-error" style="display: none;"></div>
 
-            <div style="display: flex; justify-content: flex-end; gap: 12px;">
+            <div class="form-actions">
               <button type="submit" id="btn-admin-submit-upload" class="btn btn-primary btn-lg">
-                Study PDF & Publish CBT Exam →
+                Study PDF &amp; Publish CBT Exam →
               </button>
             </div>
           </form>
@@ -291,15 +350,16 @@
     </div>
   </main>
 
+
   <!-- =========================================================
-       VIEW 2: Student Dashboard (Available Exams & My Attempts)
+       VIEW 2: Student Dashboard
        ========================================================= -->
   <main id="view-student" class="app-view">
     <div class="container">
       <div class="preview-header-bar">
         <div>
-          <h2 style="font-size: 24px; font-weight: 800; color: #0f172a;">Student Portal</h2>
-          <p style="font-size: 14px; color: var(--text-muted);">Welcome, <strong id="student-portal-name">Student</strong>! Choose a test to begin or review your previous attempts.</p>
+          <h2 class="view-title">Student Portal</h2>
+          <p class="view-subtitle">Welcome, <strong id="student-portal-name">Student</strong>! Choose a test to begin or review your previous attempts.</p>
         </div>
       </div>
 
@@ -311,19 +371,17 @@
 
       <!-- Available Exams Grid -->
       <div id="student-tab-content-available" class="student-tab-content">
-        <div class="tests-grid" id="student-available-grid">
-          <!-- Populated dynamically -->
-        </div>
+        <div class="tests-grid" id="student-available-grid"></div>
       </div>
 
-      <!-- My Past Attempts History -->
+      <!-- Past Attempts History -->
       <div id="student-tab-content-history" class="student-tab-content" style="display: none;">
         <div class="audit-log-section">
           <div class="section-head">
             <h3>My Past Examination Attempts</h3>
-            <span style="font-size: 12px; color: var(--text-muted);">Download your certified PDF scorecards anytime</span>
+            <span class="section-meta">Download your certified PDF scorecards anytime</span>
           </div>
-          <div style="overflow-x: auto;">
+          <div class="table-scroll">
             <table class="audit-table">
               <thead>
                 <tr>
@@ -338,9 +396,7 @@
                   <th>Action</th>
                 </tr>
               </thead>
-              <tbody id="student-history-tbody">
-                <!-- Populated dynamically -->
-              </tbody>
+              <tbody id="student-history-tbody"></tbody>
             </table>
           </div>
         </div>
@@ -348,30 +404,32 @@
     </div>
   </main>
 
+
   <!-- =========================================================
-       VIEW 3: Real CBT Proctored Exam Interface
+       VIEW 3: CBT Exam Interface
        ========================================================= -->
   <main id="view-exam" class="app-view">
     <div class="container">
+
+      <!-- Exam Top Bar -->
       <div class="exam-header-bar">
-        <div>
-          <h2 id="exam-title-display" style="font-size: 16px; font-weight: 700;">Computer Based Test</h2>
-          <span style="font-size: 12px; color: var(--text-muted);">Candidate: <strong id="exam-candidate-display">Candidate</strong></span>
+        <div class="exam-header-left">
+          <h2 id="exam-title-display" class="exam-title">Computer Based Test</h2>
+          <span class="exam-candidate-label">Candidate: <strong id="exam-candidate-display">Candidate</strong></span>
         </div>
 
-        <div style="display: flex; align-items: center; gap: 16px;">
-          <!-- Live Timer -->
+        <div class="exam-header-right">
+          <!-- Timer -->
           <div id="exam-timer" class="timer-box">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
               <circle cx="12" cy="12" r="10"></circle>
               <polyline points="12 6 12 12 16 14"></polyline>
             </svg>
             <span id="timer-text">10:00</span>
           </div>
-
-          <!-- Tab Switches Counter -->
+          <!-- Tab switches -->
           <div class="badge badge-proctor" id="exam-tab-badge">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
               <line x1="12" y1="9" x2="12" y2="13"></line>
               <line x1="12" y1="17" x2="12.01" y2="17"></line>
@@ -381,22 +439,27 @@
         </div>
       </div>
 
-      <!-- Main CBT Grid -->
+      <!-- Exam Progress Bar -->
+      <div class="exam-progress-wrap" aria-label="Exam progress">
+        <div id="exam-progress-bar" class="exam-progress-bar" style="width:0%"></div>
+      </div>
+
+      <!-- Main Exam Grid -->
       <div class="exam-main-grid">
+
+        <!-- Question Pane -->
         <div class="question-pane">
           <div class="q-header-banner">
-            <div>
+            <div class="q-meta-row">
               <span class="q-meta">Question <strong id="q-current-num">1</strong> of <span id="q-total-num">10</span></span>
-              <span id="q-topic-tag" class="badge" style="background: #ede9fe; color: #6d28d9; margin-left: 8px;">Topic</span>
+              <span id="q-topic-tag" class="badge" style="background: var(--purple-bg); color: var(--purple);">Topic</span>
             </div>
             <span id="q-marks-indicator" class="q-marks-badge">+1.0, -0.0 Marks</span>
           </div>
 
           <div class="q-body">
             <h3 id="q-text-display" class="q-text">Loading question text...</h3>
-            <div id="q-options-container" class="options-container">
-              <!-- Options -->
-            </div>
+            <div id="q-options-container" class="options-container"></div>
           </div>
 
           <div class="q-footer-toolbar">
@@ -405,19 +468,19 @@
               <button id="btn-clear-response" class="btn btn-secondary">Clear Response</button>
             </div>
             <div class="toolbar-right">
-              <button id="btn-mark-review" class="btn btn-purple">Mark for Review & Next</button>
-              <button id="btn-save-next" class="btn btn-primary">Save & Next →</button>
+              <button id="btn-mark-review" class="btn btn-purple">Mark for Review &amp; Next</button>
+              <button id="btn-save-next" class="btn btn-primary">Save &amp; Next →</button>
             </div>
           </div>
         </div>
 
-        <!-- Right Side: Palette Pane -->
+        <!-- Palette Pane -->
         <div class="palette-pane">
           <div class="candidate-profile">
             <div class="candidate-avatar" id="avatar-initials">U</div>
             <div class="candidate-meta">
               <h3 id="palette-candidate-name">Candidate</h3>
-              <p>Strict Proctor Active</p>
+              <p class="palette-proctor-label">Strict Proctor Active</p>
             </div>
           </div>
 
@@ -441,24 +504,25 @@
           </div>
 
           <h4 class="palette-title">Question Palette</h4>
-          <div id="palette-grid" class="palette-grid">
-            <!-- Dynamic buttons -->
-          </div>
+          <div id="palette-grid" class="palette-grid"></div>
 
           <button id="btn-manual-submit" class="btn btn-danger btn-lg" style="margin-top: auto; width: 100%;">
             Submit Examination
           </button>
         </div>
+
       </div>
     </div>
   </main>
 
+
   <!-- =========================================================
-       VIEW 4: Results & Visual Analytics Dashboard
+       VIEW 4: Results & Analytics
        ========================================================= -->
   <main id="view-results" class="app-view">
     <div class="container results-card-wrapper">
-      <!-- High Impact Results Banner -->
+
+      <!-- Results Banner -->
       <div class="results-banner">
         <div class="results-banner-inner">
           <div class="score-display">
@@ -471,7 +535,6 @@
             </div>
           </div>
 
-          <!-- Integrity & Tab Violations Highlight Box -->
           <div class="integrity-highlight-box">
             <div class="integrity-title">Server Proctoring Audit Report</div>
             <div id="res-integrity-count" class="integrity-count clean">
@@ -485,7 +548,7 @@
         </div>
       </div>
 
-      <!-- Quick Stats Cards Row -->
+      <!-- Quick Stats -->
       <div class="stats-cards-grid">
         <div class="stat-card">
           <div id="res-stat-correct" class="stat-value correct">0</div>
@@ -505,116 +568,115 @@
         </div>
       </div>
 
-      <!-- Visual Analytics Row (Chart.js) -->
+      <!-- Charts -->
       <div class="analytics-charts-grid">
         <div class="chart-card">
           <h4 class="chart-card-title">Questions Accuracy Breakdown</h4>
-          <div style="height: 240px; position: relative;">
+          <div class="chart-wrap">
             <canvas id="chart-doughnut-breakdown"></canvas>
           </div>
         </div>
         <div class="chart-card">
           <h4 class="chart-card-title">Topic-Wise Performance (%)</h4>
-          <div style="height: 240px; position: relative;">
+          <div class="chart-wrap">
             <canvas id="chart-bar-topics"></canvas>
           </div>
         </div>
       </div>
 
-      <!-- Topic-Wise Table -->
+      <!-- Topic Table -->
       <div class="audit-log-section" id="res-topic-table-section">
         <div class="section-head">
           <h3>Topic-Wise Detailed Performance</h3>
-          <span style="font-size: 12px; color: var(--text-muted);">Subject breakdown analysis</span>
+          <span class="section-meta">Subject breakdown analysis</span>
         </div>
-        <table class="audit-table">
-          <thead>
-            <tr>
-              <th>Topic</th>
-              <th>Total Questions</th>
-              <th>Correct</th>
-              <th>Incorrect</th>
-              <th>Score Earned</th>
-              <th>Accuracy Rate</th>
-            </tr>
-          </thead>
-          <tbody id="res-topic-tbody">
-            <!-- Populated dynamically -->
-          </tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>Topic</th>
+                <th>Total Questions</th>
+                <th>Correct</th>
+                <th>Incorrect</th>
+                <th>Score Earned</th>
+                <th>Accuracy Rate</th>
+              </tr>
+            </thead>
+            <tbody id="res-topic-tbody"></tbody>
+          </table>
+        </div>
       </div>
 
-      <!-- Proctoring Violations Audit Log -->
+      <!-- Violations Audit Log -->
       <div id="res-audit-section" class="audit-log-section" style="display: none;">
         <div class="section-head">
           <h3>
             <span style="color: var(--danger); margin-right: 6px;">⚠️</span>
             Proctoring Violation Audit Log
           </h3>
-          <span style="font-size: 12px; color: var(--text-muted);">Exact timestamps of tab focus losses registered by Spring Boot</span>
+          <span class="section-meta">Exact timestamps of tab focus losses registered by Spring Boot</span>
         </div>
-        <table class="audit-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Violation Type</th>
-              <th>Timestamp</th>
-              <th>Description / Action Taken</th>
-            </tr>
-          </thead>
-          <tbody id="res-audit-tbody">
-            <!-- Dynamic entries -->
-          </tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Violation Type</th>
+                <th>Timestamp</th>
+                <th>Description / Action Taken</th>
+              </tr>
+            </thead>
+            <tbody id="res-audit-tbody"></tbody>
+          </table>
+        </div>
       </div>
 
-      <!-- Detailed Question by Question Review -->
+      <!-- Question Review -->
       <div class="review-section">
         <div class="section-head">
           <h3>Detailed Question Review</h3>
-          <div class="filter-tabs">
+          <div class="filter-tabs" style="margin-bottom:0; border-bottom:none; padding-bottom:0;">
             <button class="filter-tab active" data-filter="all">All (<span id="count-rev-all">0</span>)</button>
             <button class="filter-tab" data-filter="correct">Correct (<span id="count-rev-correct">0</span>)</button>
             <button class="filter-tab" data-filter="incorrect">Incorrect (<span id="count-rev-incorrect">0</span>)</button>
             <button class="filter-tab" data-filter="unattempted">Unattempted (<span id="count-rev-unattempted">0</span>)</button>
           </div>
         </div>
-
-        <div id="review-questions-list">
-          <!-- Dynamic review questions -->
-        </div>
+        <div id="review-questions-list"></div>
       </div>
 
       <!-- Results Footer Actions -->
-      <div class="results-actions" style="display: flex; justify-content: space-between; margin-top: 24px; flex-wrap: wrap; gap: 12px;">
-        <div style="display: flex; gap: 12px;">
-          <a id="btn-download-pdf-scorecard" class="btn btn-primary btn-lg" href="#" target="_blank">
+      <div class="results-actions">
+        <div class="results-actions-left">
+          <a id="btn-download-pdf-scorecard" class="btn btn-primary btn-lg" href="#">
             📥 Download Certified Scorecard (PDF)
           </a>
           <button id="btn-print-scorecard" class="btn btn-secondary btn-lg">
             🖨️ Print Scorecard
           </button>
         </div>
-        <div style="display: flex; gap: 12px;">
+        <div class="results-actions-right">
           <button id="btn-back-to-portal" class="btn btn-secondary btn-lg">
             ← Return to Dashboard
           </button>
         </div>
       </div>
+
     </div>
   </main>
 
+
   <!-- =========================================================
-       VIEW 5: Leaderboard Screen
+       VIEW 5: Leaderboard
        ========================================================= -->
   <main id="view-leaderboard" class="app-view">
     <div class="container">
       <div class="preview-header-bar">
         <div>
-          <h2 style="font-size: 24px; font-weight: 800; color: #0f172a;">Live Examination Leaderboard</h2>
-          <p style="font-size: 14px; color: var(--text-muted);">Top rankers based on score, accuracy, completion speed, and integrity status.</p>
+          <h2 class="view-title">Live Examination Leaderboard</h2>
+          <p class="view-subtitle">Top rankers based on score, accuracy, completion speed, and integrity status.</p>
         </div>
-        <div style="display: flex; gap: 10px;">
+        <div>
           <select id="leaderboard-test-select" class="input-field" style="margin-top: 0; min-width: 240px;">
             <option value="global">🏆 Global Leaderboard (All Tests)</option>
           </select>
@@ -622,7 +684,7 @@
       </div>
 
       <div class="audit-log-section">
-        <div style="overflow-x: auto;">
+        <div class="table-scroll">
           <table class="audit-table">
             <thead>
               <tr>
@@ -637,42 +699,41 @@
                 <th>Date</th>
               </tr>
             </thead>
-            <tbody id="leaderboard-tbody">
-              <!-- Populated dynamically -->
-            </tbody>
+            <tbody id="leaderboard-tbody"></tbody>
           </table>
         </div>
       </div>
     </div>
   </main>
 
+
   <!-- =========================================================
-       MODALS: Auth (Login/Signup), Violations, Confirm Submit
+       MODALS
        ========================================================= -->
+
   <!-- Auth Modal -->
   <div id="modal-auth" class="modal-overlay">
     <div class="modal-box" style="max-width: 440px;">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-        <h3 class="modal-title" id="auth-modal-title" style="margin-bottom: 0;">Sign In</h3>
-        <button type="button" class="btn btn-secondary" onclick="document.getElementById('modal-auth').classList.remove('active');" style="padding: 4px 10px;">✕</button>
+      <div class="modal-header">
+        <h3 class="modal-title" id="auth-modal-title">Sign In</h3>
+        <button type="button" class="btn btn-secondary modal-close-btn" onclick="document.getElementById('modal-auth').classList.remove('active');">✕</button>
       </div>
 
-      <!-- Auth Tabs: Login vs Register -->
       <div class="filter-tabs" style="margin-bottom: 18px;">
         <button class="filter-tab active" id="tab-auth-login">Login</button>
         <button class="filter-tab" id="tab-auth-signup">Create Account</button>
       </div>
 
-      <div id="auth-error-msg" style="display: none; background: #fee2e2; color: #991b1b; padding: 10px 14px; border-radius: var(--radius-sm); font-size: 13px; margin-bottom: 14px;"></div>
+      <div id="auth-error-msg" class="form-error" style="display: none; margin-bottom: 14px;"></div>
 
       <!-- Form Login -->
       <form id="form-login">
-        <div style="margin-bottom: 12px;">
-          <label style="font-size: 12px; font-weight: 600;">Username:</label>
+        <div class="form-group">
+          <label class="form-label">Username</label>
           <input type="text" id="login-username" class="input-field" required placeholder="admin or student">
         </div>
-        <div style="margin-bottom: 20px;">
-          <label style="font-size: 12px; font-weight: 600;">Password:</label>
+        <div class="form-group" style="margin-bottom: 20px;">
+          <label class="form-label">Password</label>
           <input type="password" id="login-password" class="input-field" required placeholder="••••••••">
         </div>
         <button type="submit" class="btn btn-primary btn-lg" style="width: 100%;">Sign In with JWT</button>
@@ -680,35 +741,35 @@
 
       <!-- Form Sign Up -->
       <form id="form-signup" style="display: none;">
-        <div style="margin-bottom: 10px;">
-          <label style="font-size: 12px; font-weight: 600;">Full Name:</label>
+        <div class="form-group">
+          <label class="form-label">Full Name</label>
           <input type="text" id="signup-fullname" class="input-field" required placeholder="e.g. John Doe">
         </div>
-        <div style="margin-bottom: 10px;">
-          <label style="font-size: 12px; font-weight: 600;">Username:</label>
+        <div class="form-group">
+          <label class="form-label">Username</label>
           <input type="text" id="signup-username" class="input-field" required placeholder="Choose unique username">
         </div>
-        <div style="margin-bottom: 10px;">
-          <label style="font-size: 12px; font-weight: 600;">Email:</label>
+        <div class="form-group">
+          <label class="form-label">Email</label>
           <input type="email" id="signup-email" class="input-field" required placeholder="user@example.com">
         </div>
-        <div style="margin-bottom: 10px;">
-          <label style="font-size: 12px; font-weight: 600;">Password:</label>
+        <div class="form-group">
+          <label class="form-label">Password</label>
           <input type="password" id="signup-password" class="input-field" required placeholder="At least 6 characters">
         </div>
-        <div style="margin-bottom: 20px;">
-          <label style="font-size: 12px; font-weight: 600;">Account Role:</label>
+        <div class="form-group" style="margin-bottom: 20px;">
+          <label class="form-label">Account Role</label>
           <select id="signup-role" class="input-field">
-            <option value="STUDENT">Student (Attempt CBT exams & track history)</option>
-            <option value="ADMIN">Admin (Upload PDFs, create & monitor exams)</option>
+            <option value="STUDENT">Student (Attempt CBT exams &amp; track history)</option>
+            <option value="ADMIN">Admin (Upload PDFs, create &amp; monitor exams)</option>
           </select>
         </div>
-        <button type="submit" class="btn btn-primary btn-lg" style="width: 100%;">Register & Sign In</button>
+        <button type="submit" class="btn btn-primary btn-lg" style="width: 100%;">Register &amp; Sign In</button>
       </form>
     </div>
   </div>
 
-  <!-- Auto-Submit Violation Modal -->
+  <!-- Violation Modal -->
   <div id="modal-violation" class="modal-overlay">
     <div class="modal-box">
       <div class="modal-icon danger">
@@ -726,13 +787,13 @@
       </p>
       <div class="modal-actions">
         <button id="btn-modal-view-results" class="btn btn-danger btn-lg" style="width: 100%;">
-          View Scorecard & Proctoring Audit →
+          View Scorecard &amp; Proctoring Audit →
         </button>
       </div>
     </div>
   </div>
 
-  <!-- Confirm Submission Modal -->
+  <!-- Confirm Submit Modal -->
   <div id="modal-confirm-submit" class="modal-overlay">
     <div class="modal-box">
       <h3 class="modal-title">Confirm Exam Submission</h3>
@@ -748,7 +809,6 @@
     </div>
   </div>
 
-  <!-- JavaScript Application -->
   <script src="config.js"></script>
   <script src="app.js"></script>
 </body>

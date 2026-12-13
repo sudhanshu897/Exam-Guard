@@ -14,15 +14,20 @@ public class ExamAttempt {
     private Long id;
 
     @Column(nullable = false, unique = true, length = 64)
-    private String attemptCode; // Unique reference code
+    private String attemptCode;
 
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "test_id", nullable = false)
     private ExamTest test;
 
+    /** Null for guest attempts. */
     @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "student_id", nullable = false)
+    @JoinColumn(name = "student_id", nullable = true)
     private User student;
+
+    /** Guest cookie value; null when a logged-in user is taking the exam. */
+    @Column(length = 64, nullable = true)
+    private String guestId;
 
     private double totalScore = 0.0;
     private double maxMarks = 0.0;
@@ -38,7 +43,7 @@ public class ExamAttempt {
     private int tabSwitchCount = 0;
 
     @Column(length = 20)
-    private String integrityStatus = "CLEAN"; // CLEAN, FLAGGED, DISQUALIFIED
+    private String integrityStatus = "CLEAN";
 
     private boolean autoSubmitted = false;
 
@@ -46,7 +51,7 @@ public class ExamAttempt {
     private String submitReason = "";
 
     @Column(length = 20)
-    private String status = "IN_PROGRESS"; // IN_PROGRESS, COMPLETED, AUTO_SUBMITTED_VIOLATION, AUTO_SUBMITTED_TIMEOUT
+    private String status = "IN_PROGRESS";
 
     private long timeSpentSeconds = 0;
 
@@ -54,16 +59,36 @@ public class ExamAttempt {
     private LocalDateTime submittedAt;
 
     @Column(length = 10000)
-    private String answersJson = "{}"; // Map<Integer, Integer> questionId -> selectedOption
+    private String answersJson = "{}";
 
     @Column(length = 10000)
-    private String topicBreakdownJson = "{}"; // JSON for topic-wise analytics
+    private String topicBreakdownJson = "{}";
 
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @JoinColumn(name = "attempt_id")
     private List<ViolationRecord> violations = new ArrayList<>();
 
     public ExamAttempt() {}
+
+    // ---- ownership check ----
+
+    /**
+     * Returns true when the given userId or guestId owns this attempt.
+     */
+    public boolean isOwnedBy(Long userId, String guestId) {
+        if (userId != null && student != null) return student.getId().equals(userId);
+        if (guestId != null && this.guestId != null) return this.guestId.equals(guestId);
+        return false;
+    }
+
+    /** Display name: falls back to "Guest" when no account is linked. */
+    public String getOwnerName() {
+        return (student != null) ? student.getFullName() : "Guest";
+    }
+
+    public String getOwnerUsername() {
+        return (student != null) ? student.getUsername() : ("guest-" + (guestId != null ? guestId.substring(0, 8) : "unknown"));
+    }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -76,6 +101,9 @@ public class ExamAttempt {
 
     public User getStudent() { return student; }
     public void setStudent(User student) { this.student = student; }
+
+    public String getGuestId() { return guestId; }
+    public void setGuestId(String guestId) { this.guestId = guestId; }
 
     public double getTotalScore() { return totalScore; }
     public void setTotalScore(double totalScore) { this.totalScore = totalScore; }

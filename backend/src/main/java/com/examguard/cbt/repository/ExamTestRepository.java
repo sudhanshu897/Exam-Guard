@@ -11,5 +11,6 @@ import java.util.List;
 public interface ExamTestRepository extends JpaRepository<ExamTest, Long> {
     List<ExamTest> findByActiveTrueOrderByCreatedAtDesc();
     List<ExamTest> findByCreatedByOrderByCreatedAtDesc(User createdBy);
+    List<ExamTest> findByCreatedByGuestIdOrderByCreatedAtDesc(String guestId);
     List<ExamTest> findByCategoryIgnoreCaseAndActiveTrue(String category);
 }

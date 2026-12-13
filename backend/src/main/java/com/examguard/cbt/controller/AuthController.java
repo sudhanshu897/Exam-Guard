@@ -4,17 +4,21 @@ import com.examguard.cbt.dto.auth.AuthResponse;
 import com.examguard.cbt.dto.auth.LoginRequest;
 import com.examguard.cbt.dto.auth.MessageResponse;
 import com.examguard.cbt.dto.auth.SignupRequest;
-import com.examguard.cbt.model.Role;
 import com.examguard.cbt.model.User;
+import com.examguard.cbt.repository.ExamAttemptRepository;
+import com.examguard.cbt.repository.ExamTestRepository;
 import com.examguard.cbt.repository.UserRepository;
+import com.examguard.cbt.security.GuestFilter;
 import com.examguard.cbt.security.jwt.JwtUtils;
 import com.examguard.cbt.security.services.UserDetailsImpl;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -24,97 +28,89 @@ public class AuthController {
 
     private final AuthenticationManager authenticationManager;
     private final UserRepository userRepository;
+    private final ExamAttemptRepository attemptRepository;
+    private final ExamTestRepository testRepository;
     private final PasswordEncoder encoder;
     private final JwtUtils jwtUtils;
 
     public AuthController(AuthenticationManager authenticationManager,
                           UserRepository userRepository,
+                          ExamAttemptRepository attemptRepository,
+                          ExamTestRepository testRepository,
                           PasswordEncoder encoder,
                           JwtUtils jwtUtils) {
         this.authenticationManager = authenticationManager;
         this.userRepository = userRepository;
+        this.attemptRepository = attemptRepository;
+        this.testRepository = testRepository;
         this.encoder = encoder;
         this.jwtUtils = jwtUtils;
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> authenticateUser(@RequestBody LoginRequest loginRequest) {
+    @Transactional
+    public ResponseEntity<?> authenticateUser(@RequestBody LoginRequest loginRequest,
+                                              HttpServletRequest request) {
         if (loginRequest.getUsername() == null || loginRequest.getPassword() == null) {
             return ResponseEntity.badRequest().body(MessageResponse.error("Username and password are required"));
         }
 
         Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(loginRequest.getUsername().trim(), loginRequest.getPassword()));
+                new UsernamePasswordAuthenticationToken(
+                        loginRequest.getUsername().trim(), loginRequest.getPassword()));
 
         SecurityContextHolder.getContext().setAuthentication(authentication);
         String jwt = jwtUtils.generateJwtToken(authentication);
-
         UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();
-        String role = userDetails.getAuthorities().iterator().next().getAuthority();
+
+        // Migrate guest data to this account
+        migrateGuestData(GuestFilter.getGuestId(request), userDetails.getId());
 
         return ResponseEntity.ok(new AuthResponse(
-                jwt,
-                userDetails.getId(),
-                userDetails.getUsername(),
-                userDetails.getEmail(),
-                userDetails.getFullName(),
-                role
+                jwt, userDetails.getId(), userDetails.getUsername(),
+                userDetails.getEmail(), userDetails.getFullName()
         ));
     }
 
     @PostMapping("/signup")
-    public ResponseEntity<?> registerUser(@RequestBody SignupRequest signUpRequest) {
-        if (signUpRequest.getUsername() == null || signUpRequest.getUsername().trim().isEmpty() ||
-            signUpRequest.getPassword() == null || signUpRequest.getPassword().trim().isEmpty()) {
+    @Transactional
+    public ResponseEntity<?> registerUser(@RequestBody SignupRequest req,
+                                          HttpServletRequest request) {
+        if (req.getUsername() == null || req.getUsername().trim().isEmpty() ||
+            req.getPassword() == null || req.getPassword().trim().isEmpty()) {
             return ResponseEntity.badRequest().body(MessageResponse.error("Username and password cannot be empty"));
         }
-
-        if (userRepository.existsByUsername(signUpRequest.getUsername().trim())) {
-            return ResponseEntity.badRequest().body(MessageResponse.error("Error: Username is already taken!"));
+        if (userRepository.existsByUsername(req.getUsername().trim())) {
+            return ResponseEntity.badRequest().body(MessageResponse.error("Username is already taken"));
         }
 
-        String email = signUpRequest.getEmail() != null && !signUpRequest.getEmail().trim().isEmpty()
-                ? signUpRequest.getEmail().trim()
-                : signUpRequest.getUsername().trim() + "@examguard.local";
+        String email = (req.getEmail() != null && !req.getEmail().trim().isEmpty())
+                ? req.getEmail().trim()
+                : req.getUsername().trim() + "@examguard.local";
 
         if (userRepository.existsByEmail(email)) {
-            return ResponseEntity.badRequest().body(MessageResponse.error("Error: Email is already in use!"));
+            return ResponseEntity.badRequest().body(MessageResponse.error("Email is already in use"));
         }
 
-        Role role = Role.ROLE_STUDENT;
-        if (signUpRequest.getRole() != null && "ADMIN".equalsIgnoreCase(signUpRequest.getRole().trim())) {
-            role = Role.ROLE_ADMIN;
-        }
+        String fullName = (req.getFullName() != null && !req.getFullName().trim().isEmpty())
+                ? req.getFullName().trim() : req.getUsername().trim();
 
-        String fullName = signUpRequest.getFullName() != null && !signUpRequest.getFullName().trim().isEmpty()
-                ? signUpRequest.getFullName().trim()
-                : signUpRequest.getUsername().trim();
-
-        User user = new User(
-                signUpRequest.getUsername().trim(),
-                email,
-                encoder.encode(signUpRequest.getPassword()),
-                fullName,
-                role
-        );
-
+        User user = new User(req.getUsername().trim(), email, encoder.encode(req.getPassword()), fullName);
         userRepository.save(user);
 
-        // Auto login after signup
+        // Auto-login
         Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(signUpRequest.getUsername().trim(), signUpRequest.getPassword()));
-
+                new UsernamePasswordAuthenticationToken(req.getUsername().trim(), req.getPassword()));
         SecurityContextHolder.getContext().setAuthentication(authentication);
         String jwt = jwtUtils.generateJwtToken(authentication);
         UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();
 
+        // Migrate any guest data to the new account
+        migrateGuestData(GuestFilter.getGuestId(request), userDetails.getId());
+
         return ResponseEntity.ok(new AuthResponse(
-                jwt,
-                userDetails.getId(),
-                userDetails.getUsername(),
-                userDetails.getEmail(),
-                userDetails.getFullName(),
-                role.name()
+                jwt, userDetails.getId(), userDetails.getUsername(),
+                userDetails.getEmail(), userDetails.getFullName()
         ));
     }
 
@@ -124,17 +120,37 @@ public class AuthController {
         if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
             return ResponseEntity.status(401).body(MessageResponse.error("Not authenticated"));
         }
+        UserDetailsImpl ud = (UserDetailsImpl) auth.getPrincipal();
+        return ResponseEntity.ok(new AuthResponse("", ud.getId(), ud.getUsername(), ud.getEmail(), ud.getFullName()));
+    }
 
-        UserDetailsImpl userDetails = (UserDetailsImpl) auth.getPrincipal();
-        String role = userDetails.getAuthorities().iterator().next().getAuthority();
+    // ---- Guest data migration ----
 
-        return ResponseEntity.ok(new AuthResponse(
-                "", // token not needed on /me
-                userDetails.getId(),
-                userDetails.getUsername(),
-                userDetails.getEmail(),
-                userDetails.getFullName(),
-                role
-        ));
+    /**
+     * Re-links all attempts and tests that were created under a guest_id to the
+     * newly authenticated user.  Called on both login and signup.
+     */
+    private void migrateGuestData(String guestId, Long userId) {
+        if (guestId == null || guestId.isBlank()) return;
+        User user = userRepository.findById(userId).orElse(null);
+        if (user == null) return;
+
+        // Migrate attempts
+        attemptRepository.findByGuestIdOrderBySubmittedAtDesc(guestId).forEach(a -> {
+            if (a.getStudent() == null) {
+                a.setStudent(user);
+                a.setGuestId(null);
+                attemptRepository.save(a);
+            }
+        });
+
+        // Migrate tests
+        testRepository.findByCreatedByGuestIdOrderByCreatedAtDesc(guestId).forEach(t -> {
+            if (t.getCreatedBy() == null) {
+                t.setCreatedBy(user);
+                t.setCreatedByGuestId(null);
+                testRepository.save(t);
+            }
+        });
     }
 }

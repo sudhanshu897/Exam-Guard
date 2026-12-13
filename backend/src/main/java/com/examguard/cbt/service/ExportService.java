@@ -37,16 +37,12 @@ public class ExportService {
         this.testRepository = testRepository;
     }
 
-    /**
-     * Generates a certified PDF Scorecard with Proctoring Audit & Topic Analytics using OpenPDF
-     */
     public byte[] generateScorecardPdf(ExamAttempt attempt) throws DocumentException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         Document document = new Document(PageSize.A4, 36, 36, 36, 36);
         PdfWriter.getInstance(document, out);
         document.open();
 
-        // Fonts
         Font titleFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 20, new Color(30, 27, 75));
         Font subtitleFont = FontFactory.getFont(FontFactory.HELVETICA, 11, new Color(100, 116, 139));
         Font sectionHeaderFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 13, new Color(15, 23, 42));
@@ -54,7 +50,6 @@ public class ExportService {
         Font regularFont = FontFactory.getFont(FontFactory.HELVETICA, 10, Color.BLACK);
         Font whiteBoldFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, Color.WHITE);
 
-        // Header Banner
         Paragraph title = new Paragraph("EXAMGUARD CBT - EXAMINATION SCORECARD", titleFont);
         title.setAlignment(Element.ALIGN_CENTER);
         document.add(title);
@@ -64,23 +59,19 @@ public class ExportService {
         sub.setSpacingAfter(15);
         document.add(sub);
 
-        // Candidate & Test Details Table
         PdfPTable metaTable = new PdfPTable(2);
         metaTable.setWidthPercentage(100);
         metaTable.setSpacingAfter(12);
-
-        addMetaCell(metaTable, "Candidate Name:", attempt.getStudent().getFullName(), boldFont, regularFont);
-        addMetaCell(metaTable, "Username / ID:", attempt.getStudent().getUsername(), boldFont, regularFont);
+        addMetaCell(metaTable, "Candidate Name:", attempt.getOwnerName(), boldFont, regularFont);
+        addMetaCell(metaTable, "Username / ID:", attempt.getOwnerUsername(), boldFont, regularFont);
         addMetaCell(metaTable, "Test Title:", attempt.getTest().getTitle(), boldFont, regularFont);
         addMetaCell(metaTable, "Category:", attempt.getTest().getCategory(), boldFont, regularFont);
         addMetaCell(metaTable, "Submission Date:", attempt.getSubmittedAt() != null
                 ? attempt.getSubmittedAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd hh:mm a")) : "N/A", boldFont, regularFont);
-        long m = attempt.getTimeSpentSeconds() / 60;
-        long s = attempt.getTimeSpentSeconds() % 60;
+        long m = attempt.getTimeSpentSeconds() / 60, s = attempt.getTimeSpentSeconds() % 60;
         addMetaCell(metaTable, "Time Taken:", String.format("%02d min %02d sec", m, s), boldFont, regularFont);
         document.add(metaTable);
 
-        // Score Summary Table
         Paragraph scoreTitle = new Paragraph("PERFORMANCE SUMMARY", sectionHeaderFont);
         scoreTitle.setSpacingAfter(6);
         document.add(scoreTitle);
@@ -88,72 +79,58 @@ public class ExportService {
         PdfPTable scoreTable = new PdfPTable(4);
         scoreTable.setWidthPercentage(100);
         scoreTable.setSpacingAfter(15);
-
         addHeaderCell(scoreTable, "Total Score", whiteBoldFont, new Color(79, 70, 229));
         addHeaderCell(scoreTable, "Max Marks", whiteBoldFont, new Color(79, 70, 229));
         addHeaderCell(scoreTable, "Percentage", whiteBoldFont, new Color(79, 70, 229));
         addHeaderCell(scoreTable, "Accuracy", whiteBoldFont, new Color(79, 70, 229));
-
         addDataCell(scoreTable, String.valueOf(attempt.getTotalScore()), boldFont);
         addDataCell(scoreTable, String.valueOf(attempt.getMaxMarks()), boldFont);
         addDataCell(scoreTable, attempt.getPercentage() + "%", boldFont);
         addDataCell(scoreTable, attempt.getAccuracy() + "%", boldFont);
-
         addHeaderCell(scoreTable, "Total Questions", whiteBoldFont, new Color(100, 116, 139));
         addHeaderCell(scoreTable, "Correct", whiteBoldFont, new Color(16, 185, 129));
         addHeaderCell(scoreTable, "Incorrect", whiteBoldFont, new Color(239, 68, 68));
         addHeaderCell(scoreTable, "Unattempted", whiteBoldFont, new Color(148, 163, 184));
-
         addDataCell(scoreTable, String.valueOf(attempt.getTotalQuestions()), regularFont);
         addDataCell(scoreTable, String.valueOf(attempt.getCorrectCount()), regularFont);
         addDataCell(scoreTable, String.valueOf(attempt.getIncorrectCount()), regularFont);
         addDataCell(scoreTable, String.valueOf(attempt.getUnattemptedCount()), regularFont);
-
         document.add(scoreTable);
 
-        // Anti-Cheating & Proctoring Report Box
         Paragraph proctorTitle = new Paragraph("ANTI-CHEATING PROCTORING REPORT", sectionHeaderFont);
         proctorTitle.setSpacingAfter(6);
         document.add(proctorTitle);
-
         PdfPTable proctorTable = new PdfPTable(3);
         proctorTable.setWidthPercentage(100);
         proctorTable.setSpacingAfter(15);
-
         Color proctorColor = attempt.getTabSwitchCount() == 0 ? new Color(16, 185, 129) : new Color(239, 68, 68);
         addHeaderCell(proctorTable, "Tab Switches Detected", whiteBoldFont, proctorColor);
         addHeaderCell(proctorTable, "Integrity Status", whiteBoldFont, proctorColor);
         addHeaderCell(proctorTable, "Submission Mode", whiteBoldFont, proctorColor);
-
         addDataCell(proctorTable, String.valueOf(attempt.getTabSwitchCount()), boldFont);
         addDataCell(proctorTable, attempt.getIntegrityStatus(), boldFont);
         addDataCell(proctorTable, attempt.isAutoSubmitted() ? "Auto-Submitted (Violation)" : "Normal Submission", boldFont);
         document.add(proctorTable);
 
-        // Topic-Wise Breakdown
-        List<TopicAnalysisDto> topicAnalysisList = new ArrayList<>();
+        List<TopicAnalysisDto> topicList = new ArrayList<>();
         try {
-            if (attempt.getTopicBreakdownJson() != null) {
-                topicAnalysisList = objectMapper.readValue(attempt.getTopicBreakdownJson(), new TypeReference<List<TopicAnalysisDto>>() {});
-            }
-        } catch (Exception e) {}
+            if (attempt.getTopicBreakdownJson() != null)
+                topicList = objectMapper.readValue(attempt.getTopicBreakdownJson(), new TypeReference<>() {});
+        } catch (Exception ignored) {}
 
-        if (!topicAnalysisList.isEmpty()) {
+        if (!topicList.isEmpty()) {
             Paragraph topicTitle = new Paragraph("TOPIC-WISE PERFORMANCE BREAKDOWN", sectionHeaderFont);
             topicTitle.setSpacingAfter(6);
             document.add(topicTitle);
-
             PdfPTable topicTable = new PdfPTable(5);
             topicTable.setWidthPercentage(100);
             topicTable.setSpacingAfter(15);
-
             addHeaderCell(topicTable, "Topic", whiteBoldFont, new Color(51, 65, 85));
             addHeaderCell(topicTable, "Questions", whiteBoldFont, new Color(51, 65, 85));
             addHeaderCell(topicTable, "Correct", whiteBoldFont, new Color(51, 65, 85));
             addHeaderCell(topicTable, "Score", whiteBoldFont, new Color(51, 65, 85));
             addHeaderCell(topicTable, "Accuracy", whiteBoldFont, new Color(51, 65, 85));
-
-            for (TopicAnalysisDto t : topicAnalysisList) {
+            for (TopicAnalysisDto t : topicList) {
                 addDataCell(topicTable, t.getTopic(), regularFont);
                 addDataCell(topicTable, String.valueOf(t.getTotalQuestions()), regularFont);
                 addDataCell(topicTable, String.valueOf(t.getCorrect()), regularFont);
@@ -163,22 +140,18 @@ public class ExportService {
             document.add(topicTable);
         }
 
-        // Violation Log (if any)
         List<ViolationRecord> violations = attempt.getViolations();
         if (violations != null && !violations.isEmpty()) {
             Paragraph vTitle = new Paragraph("PROCTORING VIOLATION AUDIT TRAIL", sectionHeaderFont);
             vTitle.setSpacingAfter(6);
             document.add(vTitle);
-
             PdfPTable vTable = new PdfPTable(4);
             vTable.setWidthPercentage(100);
             vTable.setSpacingAfter(15);
-
             addHeaderCell(vTable, "#", whiteBoldFont, new Color(185, 28, 28));
             addHeaderCell(vTable, "Type", whiteBoldFont, new Color(185, 28, 28));
             addHeaderCell(vTable, "Timestamp", whiteBoldFont, new Color(185, 28, 28));
-            addHeaderCell(vTable, "Action / Event Description", whiteBoldFont, new Color(185, 28, 28));
-
+            addHeaderCell(vTable, "Description", whiteBoldFont, new Color(185, 28, 28));
             for (ViolationRecord vr : violations) {
                 addDataCell(vTable, "#" + vr.getViolationNumber(), regularFont);
                 addDataCell(vTable, vr.getType(), regularFont);
@@ -188,8 +161,9 @@ public class ExportService {
             document.add(vTable);
         }
 
-        // Footer Note
-        Paragraph footer = new Paragraph("Generated automatically by ExamGuard CBT Proctored Platform • Verified by Spring Security & Apache PDFBox", subtitleFont);
+        Paragraph footer = new Paragraph(
+                "Generated automatically by ExamGuard CBT Proctored Platform • Verified by Spring Security & Apache PDFBox",
+                subtitleFont);
         footer.setAlignment(Element.ALIGN_CENTER);
         footer.setSpacingBefore(10);
         document.add(footer);
@@ -198,16 +172,12 @@ public class ExportService {
         return out.toByteArray();
     }
 
-    /**
-     * Generates an Excel (.xlsx) spreadsheet of all attempts / leaderboard using Apache POI
-     */
     public byte[] generateAttemptsExcel(List<ExamAttempt> attempts, String title) throws IOException {
-        try (Workbook workbook = new XSSFWorkbook();
+        try (XSSFWorkbook workbook = new XSSFWorkbook();
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
 
-            Sheet sheet = workbook.createSheet(title != null ? title : "Exam Results");
+            Sheet sheet = workbook.createSheet(title != null ? title.substring(0, Math.min(title.length(), 31)) : "Results");
 
-            // Header Style
             org.apache.poi.ss.usermodel.Font headerFont = workbook.createFont();
             headerFont.setBold(true);
             headerFont.setColor(IndexedColors.WHITE.getIndex());
@@ -218,22 +188,11 @@ public class ExportService {
             headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
             headerStyle.setFont(headerFont);
             headerStyle.setAlignment(HorizontalAlignment.CENTER);
-            headerStyle.setVerticalAlignment(VerticalAlignment.CENTER);
 
-            // Row zebra styles
-            CellStyle regularStyle = workbook.createCellStyle();
-            regularStyle.setAlignment(HorizontalAlignment.LEFT);
-
-            CellStyle centerStyle = workbook.createCellStyle();
-            centerStyle.setAlignment(HorizontalAlignment.CENTER);
-
-            // Columns
-            String[] columns = {
-                    "Rank / #", "Attempt Code", "Student Name", "Username",
+            String[] columns = {"Rank", "Attempt Code", "Candidate Name", "Username",
                     "Test Title", "Category", "Score", "Max Marks",
                     "Percentage", "Accuracy %", "Time Taken", "Tab Switches",
-                    "Integrity Status", "Auto Submitted?", "Submission Date"
-            };
+                    "Integrity Status", "Auto Submitted?", "Submission Date"};
 
             Row headerRow = sheet.createRow(0);
             headerRow.setHeightInPoints(24);
@@ -243,24 +202,20 @@ public class ExportService {
                 cell.setCellStyle(headerStyle);
             }
 
-            // Fill rows
             int rowIdx = 1;
             for (ExamAttempt a : attempts) {
                 Row row = sheet.createRow(rowIdx++);
-
                 row.createCell(0).setCellValue(rowIdx - 1);
                 row.createCell(1).setCellValue(a.getAttemptCode());
-                row.createCell(2).setCellValue(a.getStudent().getFullName());
-                row.createCell(3).setCellValue(a.getStudent().getUsername());
+                row.createCell(2).setCellValue(a.getOwnerName());
+                row.createCell(3).setCellValue(a.getOwnerUsername());
                 row.createCell(4).setCellValue(a.getTest().getTitle());
                 row.createCell(5).setCellValue(a.getTest().getCategory());
                 row.createCell(6).setCellValue(a.getTotalScore());
                 row.createCell(7).setCellValue(a.getMaxMarks());
                 row.createCell(8).setCellValue(a.getPercentage() + "%");
                 row.createCell(9).setCellValue(a.getAccuracy() + "%");
-
-                long m = a.getTimeSpentSeconds() / 60;
-                long s = a.getTimeSpentSeconds() % 60;
+                long m = a.getTimeSpentSeconds() / 60, s = a.getTimeSpentSeconds() % 60;
                 row.createCell(10).setCellValue(String.format("%02d:%02d", m, s));
                 row.createCell(11).setCellValue(a.getTabSwitchCount());
                 row.createCell(12).setCellValue(a.getIntegrityStatus());
@@ -269,11 +224,7 @@ public class ExportService {
                         ? a.getSubmittedAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) : "");
             }
 
-            // Auto size columns
-            for (int i = 0; i < columns.length; i++) {
-                sheet.autoSizeColumn(i);
-            }
-
+            for (int i = 0; i < columns.length; i++) sheet.autoSizeColumn(i);
             workbook.write(out);
             return out.toByteArray();
         }
@@ -290,9 +241,9 @@ public class ExportService {
         table.addCell(cell);
     }
 
-    private void addHeaderCell(PdfPTable table, String text, Font font, Color bgColor) {
+    private void addHeaderCell(PdfPTable table, String text, Font font, Color bg) {
         PdfPCell cell = new PdfPCell(new Phrase(text, font));
-        cell.setBackgroundColor(bgColor);
+        cell.setBackgroundColor(bg);
         cell.setHorizontalAlignment(Element.ALIGN_CENTER);
         cell.setVerticalAlignment(Element.ALIGN_MIDDLE);
         cell.setPadding(6);

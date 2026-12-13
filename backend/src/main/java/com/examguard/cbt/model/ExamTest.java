@@ -33,9 +33,14 @@ public class ExamTest {
 
     private LocalDateTime createdAt = LocalDateTime.now();
 
+    /** Null when created by a guest. */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "created_by_id")
+    @JoinColumn(name = "created_by_id", nullable = true)
     private User createdBy;
+
+    /** Guest cookie value when created without login; null when logged-in user created it. */
+    @Column(length = 64, nullable = true)
+    private String createdByGuestId;
 
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @JoinColumn(name = "test_id")
@@ -44,7 +49,8 @@ public class ExamTest {
     public ExamTest() {}
 
     public ExamTest(String title, String description, String category, int durationMinutes,
-                    double positiveMarks, double negativeMarks, String proctorMode, User createdBy) {
+                    double positiveMarks, double negativeMarks, String proctorMode,
+                    User createdBy, String createdByGuestId) {
         this.title = title;
         this.description = description;
         this.category = category;
@@ -53,8 +59,20 @@ public class ExamTest {
         this.negativeMarks = negativeMarks;
         this.proctorMode = proctorMode;
         this.createdBy = createdBy;
+        this.createdByGuestId = createdByGuestId;
         this.createdAt = LocalDateTime.now();
         this.active = true;
+    }
+
+    // ---- ownership check ----
+
+    /**
+     * Returns true if the given user id or guest id matches the owner of this test.
+     */
+    public boolean isOwnedBy(Long userId, String guestId) {
+        if (userId != null && createdBy != null) return createdBy.getId().equals(userId);
+        if (guestId != null && createdByGuestId != null) return createdByGuestId.equals(guestId);
+        return false;
     }
 
     public Long getId() { return id; }
@@ -89,6 +107,9 @@ public class ExamTest {
 
     public User getCreatedBy() { return createdBy; }
     public void setCreatedBy(User createdBy) { this.createdBy = createdBy; }
+
+    public String getCreatedByGuestId() { return createdByGuestId; }
+    public void setCreatedByGuestId(String createdByGuestId) { this.createdByGuestId = createdByGuestId; }
 
     public List<ExamQuestion> getQuestions() { return questions; }
     public void setQuestions(List<ExamQuestion> questions) { this.questions = questions; }

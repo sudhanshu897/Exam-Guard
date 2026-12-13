@@ -3,6 +3,139 @@
  * Manages JWT Auth, Admin Dashboard, Student Portal, CBT Exam Proctoring, Chart.js Analytics, and Exports.
  */
 
+/* =========================================================
+   UI HELPERS — Toast, Spinner, Dark Mode, Hamburger
+   (Additive only — no existing IDs or API calls changed)
+   ========================================================= */
+
+// --- Toast ---
+function showToast(message, type = 'info') {
+  const container = document.getElementById('toast-container');
+  if (!container) return;
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  const icons = { success: '✓', error: '✕', info: 'ℹ' };
+  toast.innerHTML = `<span style="font-size:16px;">${icons[type] || 'ℹ'}</span><span>${message}</span>`;
+  container.appendChild(toast);
+  const timer = setTimeout(() => {
+    toast.classList.add('hiding');
+    toast.addEventListener('animationend', () => toast.remove());
+  }, 3200);
+  toast.addEventListener('click', () => { clearTimeout(timer); toast.remove(); });
+}
+
+// --- Spinner ---
+function showSpinner() {
+  const el = document.getElementById('global-spinner');
+  if (el) el.classList.add('active');
+}
+function hideSpinner() {
+  const el = document.getElementById('global-spinner');
+  if (el) el.classList.remove('active');
+}
+
+// --- Dark / Light Mode ---
+(function initDarkMode() {
+  const html   = document.documentElement;
+  const btn    = document.getElementById('btn-dark-toggle');
+  const saved  = localStorage.getItem('examguard_theme');
+  const prefer = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  html.setAttribute('data-theme', saved || prefer);
+
+  if (btn) {
+    btn.addEventListener('click', () => {
+      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      localStorage.setItem('examguard_theme', next);
+    });
+  }
+})();
+
+// --- Hamburger / Mobile Nav ---
+function closeMobileNav() {
+  const drawer = document.getElementById('mobile-nav-drawer');
+  const btn    = document.getElementById('btn-hamburger');
+  if (drawer) { drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true'); }
+  if (btn) {
+    btn.setAttribute('aria-expanded', 'false');
+    const open  = btn.querySelector('.ham-open');
+    const close = btn.querySelector('.ham-close');
+    if (open)  open.style.display  = '';
+    if (close) close.style.display = 'none';
+  }
+}
+
+(function initHamburger() {
+  const btn    = document.getElementById('btn-hamburger');
+  const drawer = document.getElementById('mobile-nav-drawer');
+  if (!btn || !drawer) return;
+
+  btn.addEventListener('click', () => {
+    const isOpen = drawer.classList.contains('open');
+    if (isOpen) {
+      closeMobileNav();
+    } else {
+      drawer.classList.add('open');
+      drawer.setAttribute('aria-hidden', 'false');
+      btn.setAttribute('aria-expanded', 'true');
+      const open  = btn.querySelector('.ham-open');
+      const close = btn.querySelector('.ham-close');
+      if (open)  open.style.display  = 'none';
+      if (close) close.style.display = '';
+    }
+  });
+
+  // Wire mobile nav links to desktop counterparts
+  const map = {
+    'mob-nav-admin-dash':      'nav-admin-dash',
+    'mob-nav-student-exams':   'nav-student-exams',
+    'mob-nav-student-history': 'nav-student-history',
+    'mob-nav-leaderboard':     'nav-leaderboard',
+  };
+  Object.entries(map).forEach(([mobId, deskId]) => {
+    const mob  = document.getElementById(mobId);
+    const desk = document.getElementById(deskId);
+    if (mob && desk) {
+      mob.addEventListener('click', () => { closeMobileNav(); desk.click(); });
+    }
+  });
+
+  // Mobile logout
+  const mobLogout = document.getElementById('mob-btn-logout');
+  const deskLogout = document.getElementById('btn-logout');
+  if (mobLogout && deskLogout) {
+    mobLogout.addEventListener('click', () => { closeMobileNav(); deskLogout.click(); });
+  }
+
+  // Close on outside click
+  document.addEventListener('click', (e) => {
+    const header = document.querySelector('.app-header');
+    if (drawer.classList.contains('open') && header && !header.contains(e.target)) {
+      closeMobileNav();
+    }
+  });
+})();
+
+// Sync mobile nav link visibility with desktop links
+function syncMobileNav() {
+  const map = {
+    'mob-nav-admin-dash':      'nav-admin-dash',
+    'mob-nav-student-exams':   'nav-student-exams',
+    'mob-nav-student-history': 'nav-student-history',
+  };
+  Object.entries(map).forEach(([mobId, deskId]) => {
+    const mob  = document.getElementById(mobId);
+    const desk = document.getElementById(deskId);
+    if (mob && desk) mob.style.display = desk.style.display;
+  });
+  // Sync logout visibility in mobile drawer
+  const mobUser  = document.getElementById('mob-user-controls');
+  const mobAuth  = document.getElementById('mob-auth-controls');
+  const deskUser = document.getElementById('user-controls');
+  if (mobUser && deskUser) mobUser.style.display = deskUser.style.display;
+  if (mobAuth && deskUser) mobAuth.style.display = deskUser.style.display === 'flex' ? 'none' : 'block';
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   // Configurable Backend API Base URL (from config.js)
   const API_BASE_URL = (window.APP_CONFIG && typeof window.APP_CONFIG.API_BASE_URL === 'string')
@@ -91,21 +224,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (currentUser.role === 'ROLE_ADMIN') {
       roleBadge.textContent = 'Admin Workspace';
-      roleBadge.style.background = '#fee2e2';
+      roleBadge.style.background = 'var(--danger-bg)';
       roleBadge.style.color = '#991b1b';
       navAdminDash.style.display = 'inline-block';
       navStudentExams.style.display = 'none';
       navStudentHistory.style.display = 'none';
+      syncMobileNav();
       showView('admin');
       loadAdminDashboard();
     } else {
       roleBadge.textContent = 'Student Workspace';
-      roleBadge.style.background = '#dcfce7';
+      roleBadge.style.background = 'var(--success-bg)';
       roleBadge.style.color = '#166534';
       navAdminDash.style.display = 'none';
       navStudentExams.style.display = 'inline-block';
       navStudentHistory.style.display = 'inline-block';
       document.getElementById('student-portal-name').textContent = currentUser.fullName || currentUser.username;
+      syncMobileNav();
       showView('student');
       loadStudentPortal();
     }
@@ -124,6 +259,7 @@ document.addEventListener('DOMContentLoaded', () => {
     roleBadge.style.background = 'var(--primary-light)';
     roleBadge.style.color = 'var(--primary)';
 
+    syncMobileNav();
     showView('landing');
   }
 
@@ -281,6 +417,7 @@ document.addEventListener('DOMContentLoaded', () => {
       modalAuth.classList.remove('active');
       formLogin.reset();
       applyAuthenticatedState();
+      showToast(`Welcome back, ${currentUser.fullName || currentUser.username}!`, 'success');
     } catch (err) {
       authErrorMsg.textContent = err.message;
       authErrorMsg.style.display = 'block';
@@ -314,6 +451,7 @@ document.addEventListener('DOMContentLoaded', () => {
       modalAuth.classList.remove('active');
       formSignup.reset();
       applyAuthenticatedState();
+      showToast('Account created! Welcome aboard.', 'success');
     } catch (err) {
       authErrorMsg.textContent = err.message;
       authErrorMsg.style.display = 'block';
@@ -355,6 +493,7 @@ document.addEventListener('DOMContentLoaded', () => {
      2. ADMIN DASHBOARD LOGIC
      ========================================================= */
   async function loadAdminDashboard() {
+    showSpinner();
     try {
       // 1. Stats
       const statsRes = await authFetch('/api/admin/stats');
@@ -377,13 +516,20 @@ document.addEventListener('DOMContentLoaded', () => {
       renderAdminAttempts(attempts);
     } catch (e) {
       console.error('Error loading admin dashboard:', e);
+      showToast('Failed to load dashboard data.', 'error');
+    } finally {
+      hideSpinner();
     }
   }
 
   function renderAdminTests(tests) {
     const list = document.getElementById('admin-tests-list');
     if (!tests || tests.length === 0) {
-      list.innerHTML = `<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: var(--text-muted);">No exams created yet. Click "+ Upload PDF & Create Exam" above!</div>`;
+      list.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-state-icon">📋</div>
+          <p class="empty-state-msg">No exams created yet.<br>Click <strong>"+ Upload PDF &amp; Create Exam"</strong> to get started!</p>
+        </div>`;
       return;
     }
 
@@ -443,7 +589,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderAdminAttempts(attempts) {
     const tbody = document.getElementById('admin-attempts-tbody');
     if (!attempts || attempts.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 20px;">No student exam attempts recorded yet.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 28px;">No student exam attempts recorded yet.</td></tr>`;
       return;
     }
 
@@ -587,7 +733,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       const data = await res.json();
-      alert(`Success! Created exam "${data.title}" with ${data.questionCount} questions.`);
+      showToast(`Exam "${data.title}" created with ${data.questionCount} questions!`, 'success');
       document.getElementById('admin-upload-pdf-form').reset();
       adminSelectedFileLabel.textContent = '';
       droppedPdfFile = null;
@@ -609,6 +755,7 @@ document.addEventListener('DOMContentLoaded', () => {
      3. STUDENT PORTAL LOGIC
      ========================================================= */
   async function loadStudentPortal() {
+    showSpinner();
     try {
       // 1. Available tests
       const testsRes = await authFetch('/api/student/tests');
@@ -623,6 +770,9 @@ document.addEventListener('DOMContentLoaded', () => {
       renderStudentHistory(history);
     } catch (e) {
       console.error('Error loading student portal:', e);
+      showToast('Failed to load portal data.', 'error');
+    } finally {
+      hideSpinner();
     }
   }
 
@@ -642,7 +792,11 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderStudentAvailableTests(tests) {
     const grid = document.getElementById('student-available-grid');
     if (!tests || tests.length === 0) {
-      grid.innerHTML = `<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: var(--text-muted);">No examinations are currently active. Please check back later.</div>`;
+      grid.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-state-icon">🎓</div>
+          <p class="empty-state-msg">No examinations are currently active.<br>Please check back later.</p>
+        </div>`;
       return;
     }
 
@@ -677,7 +831,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderStudentHistory(history) {
     const tbody = document.getElementById('student-history-tbody');
     if (!history || history.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 20px;">You haven't attempted any exams yet. Start one from the Available Exams tab!</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 28px;">You haven't attempted any exams yet. Start one from the Available Exams tab!</td></tr>`;
       return;
     }
 
@@ -876,6 +1030,13 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('q-current-num').textContent = currentQuestionIdx + 1;
     document.getElementById('q-topic-tag').textContent = q.topic || 'General';
     document.getElementById('q-text-display').textContent = q.question;
+
+    // Update progress bar
+    const total = currentExamView.questions.length;
+    const answered = Object.keys(userAnswers).length;
+    const pct = total > 0 ? Math.round((answered / total) * 100) : 0;
+    const bar = document.getElementById('exam-progress-bar');
+    if (bar) bar.style.width = pct + '%';
 
     const container = document.getElementById('q-options-container');
     container.innerHTML = '';

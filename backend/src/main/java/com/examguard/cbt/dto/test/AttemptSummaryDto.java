@@ -8,8 +8,8 @@ public class AttemptSummaryDto {
     private Long testId;
     private String testTitle;
     private String category;
-    private String studentName;
-    private String studentUsername;
+    private String studentName;      // "Guest" for anonymous
+    private String studentUsername;  // "guest-XXXXXXXX" for anonymous
     private double totalScore;
     private double maxMarks;
     private double percentage;
