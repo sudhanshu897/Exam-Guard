@@ -149,6 +149,7 @@ class CbtSmokeTest {
 
     @Test
     void uploadLimitIsEnforced() throws Exception {
+
         // MockMvc does not go through the embedded servlet container, so
         // MaxUploadSizeExceededException is not thrown by Tomcat.
         // Instead we verify the endpoint is reachable and rejects bad data

@@ -1,44 +1,59 @@
 /**
- * ExamGuard CBT Platform (Spring Boot Edition) - Unified Frontend Controller
- * Manages JWT Auth, Admin Dashboard, Student Portal, CBT Exam Proctoring, Chart.js Analytics, and Exports.
+ * ExamGuard CBT Platform - Unified Frontend Controller
+ * Guest-first PDF-to-CBT flow with optional JWT Login/Signup,
+ * real-time tab-switch proctoring, Chart.js analytics, history, leaderboard, and PDF/Excel exports.
  */
 
 /* =========================================================
    UI HELPERS — Toast, Spinner, Dark Mode, Hamburger
-   (Additive only — no existing IDs or API calls changed)
    ========================================================= */
 
-// --- Toast ---
 function showToast(message, type = 'info') {
   const container = document.getElementById('toast-container');
   if (!container) return;
   const toast = document.createElement('div');
   toast.className = `toast toast-${type}`;
   const icons = { success: '✓', error: '✕', info: 'ℹ' };
-  toast.innerHTML = `<span style="font-size:16px;">${icons[type] || 'ℹ'}</span><span>${message}</span>`;
+  const iconSpan = document.createElement('span');
+  iconSpan.style.fontSize = '16px';
+  iconSpan.textContent = icons[type] || 'ℹ';
+  const msgSpan = document.createElement('span');
+  msgSpan.textContent = message;
+  toast.appendChild(iconSpan);
+  toast.appendChild(msgSpan);
   container.appendChild(toast);
   const timer = setTimeout(() => {
     toast.classList.add('hiding');
     toast.addEventListener('animationend', () => toast.remove());
-  }, 3200);
+  }, 3500);
   toast.addEventListener('click', () => { clearTimeout(timer); toast.remove(); });
 }
 
-// --- Spinner ---
 function showSpinner() {
   const el = document.getElementById('global-spinner');
   if (el) el.classList.add('active');
 }
+
 function hideSpinner() {
   const el = document.getElementById('global-spinner');
   if (el) el.classList.remove('active');
 }
 
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 // --- Dark / Light Mode ---
 (function initDarkMode() {
-  const html   = document.documentElement;
-  const btn    = document.getElementById('btn-dark-toggle');
-  const saved  = localStorage.getItem('examguard_theme');
+  const html = document.documentElement;
+  const btn = document.getElementById('btn-dark-toggle');
+  const saved = localStorage.getItem('examguard_theme');
   const prefer = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   html.setAttribute('data-theme', saved || prefer);
 
@@ -54,19 +69,22 @@ function hideSpinner() {
 // --- Hamburger / Mobile Nav ---
 function closeMobileNav() {
   const drawer = document.getElementById('mobile-nav-drawer');
-  const btn    = document.getElementById('btn-hamburger');
-  if (drawer) { drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true'); }
+  const btn = document.getElementById('btn-hamburger');
+  if (drawer) {
+    drawer.classList.remove('open');
+    drawer.setAttribute('aria-hidden', 'true');
+  }
   if (btn) {
     btn.setAttribute('aria-expanded', 'false');
-    const open  = btn.querySelector('.ham-open');
+    const open = btn.querySelector('.ham-open');
     const close = btn.querySelector('.ham-close');
-    if (open)  open.style.display  = '';
+    if (open) open.style.display = '';
     if (close) close.style.display = 'none';
   }
 }
 
 (function initHamburger() {
-  const btn    = document.getElementById('btn-hamburger');
+  const btn = document.getElementById('btn-hamburger');
   const drawer = document.getElementById('mobile-nav-drawer');
   if (!btn || !drawer) return;
 
@@ -78,36 +96,47 @@ function closeMobileNav() {
       drawer.classList.add('open');
       drawer.setAttribute('aria-hidden', 'false');
       btn.setAttribute('aria-expanded', 'true');
-      const open  = btn.querySelector('.ham-open');
+      const open = btn.querySelector('.ham-open');
       const close = btn.querySelector('.ham-close');
-      if (open)  open.style.display  = 'none';
+      if (open) open.style.display = 'none';
       if (close) close.style.display = '';
     }
   });
 
-  // Wire mobile nav links to desktop counterparts
   const map = {
-    'mob-nav-admin-dash':      'nav-admin-dash',
-    'mob-nav-student-exams':   'nav-student-exams',
-    'mob-nav-student-history': 'nav-student-history',
-    'mob-nav-leaderboard':     'nav-leaderboard',
+    'mob-nav-home': 'nav-home',
+    'mob-nav-history': 'nav-history',
+    'mob-nav-leaderboard': 'nav-leaderboard'
   };
   Object.entries(map).forEach(([mobId, deskId]) => {
-    const mob  = document.getElementById(mobId);
+    const mob = document.getElementById(mobId);
     const desk = document.getElementById(deskId);
     if (mob && desk) {
-      mob.addEventListener('click', () => { closeMobileNav(); desk.click(); });
+      mob.addEventListener('click', () => {
+        closeMobileNav();
+        desk.click();
+      });
     }
   });
 
-  // Mobile logout
+  const mobOpenAuth = document.getElementById('mob-btn-open-auth');
+  const deskOpenAuth = document.getElementById('btn-open-auth');
+  if (mobOpenAuth && deskOpenAuth) {
+    mobOpenAuth.addEventListener('click', () => {
+      closeMobileNav();
+      deskOpenAuth.click();
+    });
+  }
+
   const mobLogout = document.getElementById('mob-btn-logout');
   const deskLogout = document.getElementById('btn-logout');
   if (mobLogout && deskLogout) {
-    mobLogout.addEventListener('click', () => { closeMobileNav(); deskLogout.click(); });
+    mobLogout.addEventListener('click', () => {
+      closeMobileNav();
+      deskLogout.click();
+    });
   }
 
-  // Close on outside click
   document.addEventListener('click', (e) => {
     const header = document.querySelector('.app-header');
     if (drawer.classList.contains('open') && header && !header.contains(e.target)) {
@@ -116,28 +145,22 @@ function closeMobileNav() {
   });
 })();
 
-// Sync mobile nav link visibility with desktop links
-function syncMobileNav() {
-  const map = {
-    'mob-nav-admin-dash':      'nav-admin-dash',
-    'mob-nav-student-exams':   'nav-student-exams',
-    'mob-nav-student-history': 'nav-student-history',
-  };
-  Object.entries(map).forEach(([mobId, deskId]) => {
-    const mob  = document.getElementById(mobId);
-    const desk = document.getElementById(deskId);
-    if (mob && desk) mob.style.display = desk.style.display;
-  });
-  // Sync logout visibility in mobile drawer
-  const mobUser  = document.getElementById('mob-user-controls');
-  const mobAuth  = document.getElementById('mob-auth-controls');
-  const deskUser = document.getElementById('user-controls');
-  if (mobUser && deskUser) mobUser.style.display = deskUser.style.display;
-  if (mobAuth && deskUser) mobAuth.style.display = deskUser.style.display === 'flex' ? 'none' : 'block';
+function syncMobileNav(isLoggedIn) {
+  const mobHistory = document.getElementById('mob-nav-history');
+  const mobUser = document.getElementById('mob-user-controls');
+  const mobAuth = document.getElementById('mob-auth-controls');
+  if (mobHistory) mobHistory.style.display = isLoggedIn ? 'block' : 'none';
+  if (mobUser) mobUser.style.display = isLoggedIn ? 'block' : 'none';
+  if (mobAuth) mobAuth.style.display = isLoggedIn ? 'none' : 'block';
 }
 
+/* =========================================================
+   MAIN APPLICATION
+   ========================================================= */
+
 document.addEventListener('DOMContentLoaded', () => {
-  // Configurable Backend API Base URL (from config.js)
+  const MAX_PDF_BYTES = 10 * 1024 * 1024; // 10 MB backend limit
+
   const API_BASE_URL = (window.APP_CONFIG && typeof window.APP_CONFIG.API_BASE_URL === 'string')
     ? window.APP_CONFIG.API_BASE_URL.replace(/\/+$/, '')
     : '';
@@ -148,46 +171,47 @@ document.addEventListener('DOMContentLoaded', () => {
     return `${API_BASE_URL}${path.startsWith('/') ? path : '/' + path}`;
   }
 
-  // Global App State
+  // App State
   let currentUser = null;
   let authToken = null;
+  let currentViewName = 'home';
+  let activeHomeTab = 'available';
+
+  // Exam State
   let activeAttemptCode = null;
-  let currentExamView = null; // Current test being taken
+  let currentExamView = null;
   let examTimerInterval = null;
   let remainingSeconds = 600;
-  let userAnswers = {}; // { [qId]: selectedOption }
-  let questionStates = {}; // { [qId]: 'answered'|'not_answered'|'marked'|'not_visited' }
+  let userAnswers = {};
+  let questionStates = {};
   let currentQuestionIdx = 0;
   let lastViolationTime = 0;
   let isExamActive = false;
   let audioCtx = null;
 
-  // Chart.js instances
+  // Results State
+  let currentResultAttemptCode = null;
+  let currentResultTestId = null;
   let doughnutChart = null;
   let barTopicsChart = null;
 
   // Views
   const views = {
-    landing: document.getElementById('view-landing'),
-    admin: document.getElementById('view-admin'),
-    student: document.getElementById('view-student'),
+    home: document.getElementById('view-home'),
+    history: document.getElementById('view-history'),
     exam: document.getElementById('view-exam'),
     results: document.getElementById('view-results'),
     leaderboard: document.getElementById('view-leaderboard')
   };
 
-  // Nav Links & Controls
-  const mainNav = document.getElementById('main-nav');
-  const navAdminDash = document.getElementById('nav-admin-dash');
-  const navStudentExams = document.getElementById('nav-student-exams');
-  const navStudentHistory = document.getElementById('nav-student-history');
+  // Nav Elements
+  const navHome = document.getElementById('nav-home');
+  const navHistory = document.getElementById('nav-history');
   const navLeaderboard = document.getElementById('nav-leaderboard');
   const authControls = document.getElementById('auth-controls');
   const userControls = document.getElementById('user-controls');
   const navUsername = document.getElementById('nav-username');
-  const navRole = document.getElementById('nav-role');
   const navAvatar = document.getElementById('nav-avatar');
-  const roleBadge = document.getElementById('role-badge');
 
   // Modals
   const modalAuth = document.getElementById('modal-auth');
@@ -195,79 +219,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const modalConfirmSubmit = document.getElementById('modal-confirm-submit');
 
   /* =========================================================
-     1. AUTHENTICATION & SESSION MANAGEMENT
+     1. API CLIENT & ERROR PARSING (Always sends credentials for guest_id cookie)
      ========================================================= */
-  function initAuth() {
-    authToken = localStorage.getItem('examguard_jwt');
-    const userStr = localStorage.getItem('examguard_user');
-
-    if (authToken && userStr) {
-      try {
-        currentUser = JSON.parse(userStr);
-        applyAuthenticatedState();
-      } catch (e) {
-        logout();
-      }
-    } else {
-      applyLoggedOutState();
-    }
-  }
-
-  function applyAuthenticatedState() {
-    authControls.style.display = 'none';
-    userControls.style.display = 'flex';
-    mainNav.style.display = 'flex';
-
-    navUsername.textContent = currentUser.fullName || currentUser.username;
-    navRole.textContent = currentUser.role.replace('ROLE_', '');
-    navAvatar.textContent = (currentUser.fullName || currentUser.username).charAt(0).toUpperCase();
-
-    if (currentUser.role === 'ROLE_ADMIN') {
-      roleBadge.textContent = 'Admin Workspace';
-      roleBadge.style.background = 'var(--danger-bg)';
-      roleBadge.style.color = '#991b1b';
-      navAdminDash.style.display = 'inline-block';
-      navStudentExams.style.display = 'none';
-      navStudentHistory.style.display = 'none';
-      syncMobileNav();
-      showView('admin');
-      loadAdminDashboard();
-    } else {
-      roleBadge.textContent = 'Student Workspace';
-      roleBadge.style.background = 'var(--success-bg)';
-      roleBadge.style.color = '#166534';
-      navAdminDash.style.display = 'none';
-      navStudentExams.style.display = 'inline-block';
-      navStudentHistory.style.display = 'inline-block';
-      document.getElementById('student-portal-name').textContent = currentUser.fullName || currentUser.username;
-      syncMobileNav();
-      showView('student');
-      loadStudentPortal();
-    }
-  }
-
-  function applyLoggedOutState() {
-    currentUser = null;
-    authToken = null;
-    localStorage.removeItem('examguard_jwt');
-    localStorage.removeItem('examguard_user');
-
-    authControls.style.display = 'flex';
-    userControls.style.display = 'none';
-    mainNav.style.display = 'none';
-    roleBadge.textContent = 'Spring Security + JWT';
-    roleBadge.style.background = 'var(--primary-light)';
-    roleBadge.style.color = 'var(--primary)';
-
-    syncMobileNav();
-    showView('landing');
-  }
-
-  function logout() {
-    applyLoggedOutState();
-  }
-
-  async function authFetch(url, options = {}) {
+  async function apiFetch(url, options = {}) {
     const headers = Object.assign({}, options.headers || {});
     if (options.body instanceof FormData) {
       delete headers['Content-Type'];
@@ -276,23 +230,35 @@ document.addEventListener('DOMContentLoaded', () => {
     if (authToken) {
       headers['Authorization'] = `Bearer ${authToken}`;
     }
-    options.headers = headers;
 
-    const res = await fetch(apiUrl(url), options);
-    if (res.status === 401) {
-      logout();
+    const fetchOpts = Object.assign({}, options, {
+      headers,
+      credentials: 'include'
+    });
+
+    const res = await fetch(apiUrl(url), fetchOpts);
+
+    if (res.status === 401 && !options.ignoreAuthRedirect) {
+      if (authToken) {
+        clearStoredAuth();
+        updateAuthUI();
+      }
       modalAuth.classList.add('active');
       throw new Error('Session expired. Please sign in again.');
     }
+
     return res;
   }
 
   async function parseErrorMessage(res, fallback) {
     if (res.status === 403) {
-      return 'Access denied: you do not have permission to perform this action.';
+      return 'Access denied: you do not own this resource or lack permission.';
     }
     if (res.status === 413) {
-      return 'File is too large. Maximum allowed upload size is 50MB.';
+      return 'Uploaded file is too large. Maximum allowed size is 10MB.';
+    }
+    if (res.status === 404) {
+      return fallback || 'Requested resource was not found.';
     }
     try {
       const text = await res.text();
@@ -308,12 +274,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  async function downloadWithAuth(path, fallbackFilename) {
+  async function downloadFile(path, fallbackFilename) {
+    showSpinner();
     try {
-      const res = await authFetch(path, { method: 'GET' });
+      const res = await apiFetch(path, { method: 'GET' });
       if (!res.ok) {
-        const errMsg = await parseErrorMessage(res, `Download failed (${res.status})`);
-        throw new Error(errMsg);
+        throw new Error(await parseErrorMessage(res, `Download failed (${res.status})`));
       }
       const blob = await res.blob();
       let filename = fallbackFilename;
@@ -330,24 +296,29 @@ document.addEventListener('DOMContentLoaded', () => {
       a.click();
       a.remove();
       URL.revokeObjectURL(objectUrl);
+      showToast(`Downloaded ${filename}`, 'success');
     } catch (err) {
-      alert(err.message);
+      showToast(err.message, 'error');
+    } finally {
+      hideSpinner();
     }
   }
 
-  function showView(viewName) {
+  /* =========================================================
+     2. VIEW & NAVIGATION MANAGEMENT
+     ========================================================= */
+  function showView(viewName, hashValue = null) {
+    currentViewName = viewName;
     Object.values(views).forEach(v => v.classList.remove('active'));
     if (views[viewName]) {
       views[viewName].classList.add('active');
     }
 
-    // Toggle active link styles
     document.querySelectorAll('.nav-link-btn').forEach(btn => btn.classList.remove('active'));
-    if (viewName === 'admin') navAdminDash.classList.add('active');
-    else if (viewName === 'student') navStudentExams.classList.add('active');
+    if (viewName === 'home') navHome.classList.add('active');
+    else if (viewName === 'history') navHistory.classList.add('active');
     else if (viewName === 'leaderboard') navLeaderboard.classList.add('active');
 
-    // Header elements
     const headerTab = document.getElementById('header-tab-counter');
     const btnFull = document.getElementById('btn-fullscreen-toggle');
     if (viewName === 'exam') {
@@ -358,22 +329,132 @@ document.addEventListener('DOMContentLoaded', () => {
       btnFull.style.display = 'none';
     }
 
+    if (hashValue !== null) {
+      if (window.location.hash !== hashValue) {
+        history.replaceState(null, '', hashValue);
+      }
+    }
+
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  // Auth Modal Controls
-  document.getElementById('btn-open-auth').addEventListener('click', () => {
-    modalAuth.classList.add('active');
-  });
+  function clearStoredAuth() {
+    currentUser = null;
+    authToken = null;
+    localStorage.removeItem('examguard_jwt');
+    localStorage.removeItem('examguard_user');
+  }
 
-  document.getElementById('btn-logout').addEventListener('click', logout);
+  function saveAuthSession(authResponse) {
+    authToken = authResponse.token;
+    currentUser = {
+      id: authResponse.id,
+      username: authResponse.username,
+      email: authResponse.email,
+      fullName: authResponse.fullName
+    };
+    localStorage.setItem('examguard_jwt', authToken);
+    localStorage.setItem('examguard_user', JSON.stringify(currentUser));
+  }
 
+  function updateAuthUI() {
+    const isLoggedIn = !!(authToken && currentUser);
+    authControls.style.display = isLoggedIn ? 'none' : 'flex';
+    userControls.style.display = isLoggedIn ? 'flex' : 'none';
+    navHistory.style.display = isLoggedIn ? 'inline-block' : 'none';
+
+    if (isLoggedIn) {
+      const displayName = currentUser.fullName || currentUser.username;
+      navUsername.textContent = displayName;
+      navAvatar.textContent = displayName.charAt(0).toUpperCase();
+    }
+
+    const guestSaveBanner = document.getElementById('guest-save-banner');
+    if (guestSaveBanner) {
+      guestSaveBanner.style.display = isLoggedIn ? 'none' : 'flex';
+    }
+
+    syncMobileNav(isLoggedIn);
+  }
+
+  async function initApp() {
+    authToken = localStorage.getItem('examguard_jwt');
+    const userStr = localStorage.getItem('examguard_user');
+
+    if (authToken && userStr) {
+      try {
+        currentUser = JSON.parse(userStr);
+        // Verify stored token silently so stale tokens don't break guest mode
+        const res = await apiFetch('/api/auth/me', { ignoreAuthRedirect: true });
+        if (res.ok) {
+          const fresh = await res.json();
+          currentUser = {
+            id: fresh.id,
+            username: fresh.username,
+            email: fresh.email,
+            fullName: fresh.fullName
+          };
+          localStorage.setItem('examguard_user', JSON.stringify(currentUser));
+        } else {
+          clearStoredAuth();
+        }
+      } catch {
+        clearStoredAuth();
+      }
+    } else {
+      clearStoredAuth();
+    }
+
+    updateAuthUI();
+
+    // Restore route on refresh (critical for guest result refresh!)
+    const hash = window.location.hash || '';
+    const resultMatch = hash.match(/^#result=([a-zA-Z0-9-]+)$/);
+    const savedResultCode = sessionStorage.getItem('examguard_last_result_code');
+
+    if (resultMatch && resultMatch[1]) {
+      await openResultScorecard(resultMatch[1], true);
+    } else if (hash === '#history' && currentUser) {
+      showView('history', '#history');
+      await loadHistory();
+    } else if (hash === '#leaderboard') {
+      showView('leaderboard', '#leaderboard');
+      await loadLeaderboard();
+    } else if (hash === '#results' && savedResultCode) {
+      await openResultScorecard(savedResultCode, true);
+    } else {
+      showView('home', '#home');
+      await loadHomeTests();
+    }
+  }
+
+  /* =========================================================
+     3. OPTIONAL LOGIN / SIGNUP & LOGOUT
+     ========================================================= */
   const tabAuthLogin = document.getElementById('tab-auth-login');
   const tabAuthSignup = document.getElementById('tab-auth-signup');
   const formLogin = document.getElementById('form-login');
   const formSignup = document.getElementById('form-signup');
   const authErrorMsg = document.getElementById('auth-error-msg');
   const authModalTitle = document.getElementById('auth-modal-title');
+
+  function openAuthModal(mode = 'login') {
+    authErrorMsg.style.display = 'none';
+    if (mode === 'signup') {
+      tabAuthSignup.click();
+    } else {
+      tabAuthLogin.click();
+    }
+    modalAuth.classList.add('active');
+  }
+
+  document.getElementById('btn-open-auth').addEventListener('click', () => openAuthModal('login'));
+  document.getElementById('btn-close-auth').addEventListener('click', () => modalAuth.classList.remove('active'));
+
+  const btnGuestSaveLogin = document.getElementById('btn-guest-save-login');
+  if (btnGuestSaveLogin) {
+    btnGuestSaveLogin.addEventListener('click', () => openAuthModal('login'));
+  }
 
   tabAuthLogin.addEventListener('click', () => {
     tabAuthLogin.classList.add('active');
@@ -389,9 +470,29 @@ document.addEventListener('DOMContentLoaded', () => {
     tabAuthLogin.classList.remove('active');
     formSignup.style.display = 'block';
     formLogin.style.display = 'none';
-    authModalTitle.textContent = 'Create New Account';
+    authModalTitle.textContent = 'Create Account';
     authErrorMsg.style.display = 'none';
   });
+
+  async function handlePostAuthSuccess(toastMessage) {
+    modalAuth.classList.remove('active');
+    updateAuthUI();
+    showToast(toastMessage, 'success');
+
+    // Keep guest result visible after login/signup and re-verify ownership migration
+    if (currentViewName === 'results' && currentResultAttemptCode) {
+      await openResultScorecard(currentResultAttemptCode, true);
+      return;
+    }
+
+    if (currentViewName === 'home') {
+      await loadHomeTests();
+    } else if (currentViewName === 'history') {
+      await loadHistory();
+    } else if (currentViewName === 'leaderboard') {
+      await loadLeaderboard();
+    }
+  }
 
   formLogin.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -399,28 +500,32 @@ document.addEventListener('DOMContentLoaded', () => {
     const username = document.getElementById('login-username').value.trim();
     const password = document.getElementById('login-password').value;
 
+    const btn = document.getElementById('btn-login-submit');
+    btn.disabled = true;
+    btn.textContent = 'Signing in...';
+
     try {
       const res = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ username, password })
       });
 
+      if (!res.ok) {
+        throw new Error(await parseErrorMessage(res, 'Invalid username or password.'));
+      }
+
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'Login failed');
-
-      authToken = data.token;
-      currentUser = data;
-      localStorage.setItem('examguard_jwt', authToken);
-      localStorage.setItem('examguard_user', JSON.stringify(currentUser));
-
-      modalAuth.classList.remove('active');
+      saveAuthSession(data);
       formLogin.reset();
-      applyAuthenticatedState();
-      showToast(`Welcome back, ${currentUser.fullName || currentUser.username}!`, 'success');
+      await handlePostAuthSuccess(`Welcome back, ${currentUser.fullName || currentUser.username}!`);
     } catch (err) {
-      authErrorMsg.textContent = err.message;
+      authErrorMsg.textContent = err.message || 'Login failed.';
       authErrorMsg.style.display = 'block';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Sign In';
     }
   });
 
@@ -431,371 +536,290 @@ document.addEventListener('DOMContentLoaded', () => {
     const username = document.getElementById('signup-username').value.trim();
     const email = document.getElementById('signup-email').value.trim();
     const password = document.getElementById('signup-password').value;
-    const role = document.getElementById('signup-role').value;
+
+    const btn = document.getElementById('btn-signup-submit');
+    btn.disabled = true;
+    btn.textContent = 'Creating account...';
 
     try {
       const res = await fetch(apiUrl('/api/auth/signup'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fullName, username, email, password, role })
+        credentials: 'include',
+        body: JSON.stringify({ fullName, username, email, password })
       });
+
+      if (!res.ok) {
+        throw new Error(await parseErrorMessage(res, 'Signup failed.'));
+      }
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'Signup failed');
-
-      authToken = data.token;
-      currentUser = data;
-      localStorage.setItem('examguard_jwt', authToken);
-      localStorage.setItem('examguard_user', JSON.stringify(currentUser));
-
-      modalAuth.classList.remove('active');
+      saveAuthSession(data);
       formSignup.reset();
-      applyAuthenticatedState();
-      showToast('Account created! Welcome aboard.', 'success');
+      await handlePostAuthSuccess('Account created! Any guest attempts have been saved.');
     } catch (err) {
-      authErrorMsg.textContent = err.message;
+      authErrorMsg.textContent = err.message || 'Signup failed.';
       authErrorMsg.style.display = 'block';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Create Account';
     }
   });
 
-  // 1-Click Quick Demo Sign-in buttons
-  document.querySelectorAll('.btn-demo-login').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const u = btn.getAttribute('data-user');
-      const p = btn.getAttribute('data-pass');
-      try {
-        const res = await fetch(apiUrl('/api/auth/login'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: u, password: p })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.message || 'Demo login failed');
+  function logout() {
+    clearStoredAuth();
+    currentResultAttemptCode = null;
+    currentResultTestId = null;
+    sessionStorage.removeItem('examguard_last_result_code');
+    updateAuthUI();
+    showToast('Logged out successfully.', 'info');
+    showView('home', '#home');
+    loadHomeTests();
+  }
 
-        authToken = data.token;
-        currentUser = data;
-        localStorage.setItem('examguard_jwt', authToken);
-        localStorage.setItem('examguard_user', JSON.stringify(currentUser));
-        applyAuthenticatedState();
-      } catch (err) {
-        alert(err.message);
-      }
-    });
+  document.getElementById('btn-logout').addEventListener('click', logout);
+
+  // Navigation Handlers
+  document.getElementById('brand-home-link').addEventListener('click', (e) => {
+    e.preventDefault();
+    if (isExamActive) return;
+    showView('home', '#home');
+    loadHomeTests();
   });
 
-  // Navigation Links
-  navAdminDash.addEventListener('click', () => { showView('admin'); loadAdminDashboard(); });
-  navStudentExams.addEventListener('click', () => { showView('student'); loadStudentPortal(); switchStudentTab('available'); });
-  navStudentHistory.addEventListener('click', () => { showView('student'); loadStudentPortal(); switchStudentTab('history'); });
-  navLeaderboard.addEventListener('click', () => { showView('leaderboard'); loadLeaderboard(); });
+  navHome.addEventListener('click', () => {
+    if (isExamActive) {
+      showToast('Please submit your active exam before leaving.', 'error');
+      return;
+    }
+    showView('home', '#home');
+    loadHomeTests();
+  });
+
+  navHistory.addEventListener('click', () => {
+    if (isExamActive) {
+      showToast('Please submit your active exam before leaving.', 'error');
+      return;
+    }
+    if (!currentUser) {
+      openAuthModal('login');
+      return;
+    }
+    showView('history', '#history');
+    loadHistory();
+  });
+
+  navLeaderboard.addEventListener('click', () => {
+    if (isExamActive) {
+      showToast('Please submit your active exam before leaving.', 'error');
+      return;
+    }
+    showView('leaderboard', '#leaderboard');
+    loadLeaderboard();
+  });
+
+  document.getElementById('btn-history-new-test').addEventListener('click', () => {
+    showView('home', '#home');
+    loadHomeTests();
+  });
 
   /* =========================================================
-     2. ADMIN DASHBOARD LOGIC
+     4. HOME PAGE: PDF UPLOAD + TEST SETTINGS + TESTS LIST
      ========================================================= */
-  async function loadAdminDashboard() {
-    showSpinner();
-    try {
-      // 1. Stats
-      const statsRes = await authFetch('/api/admin/stats');
-      const stats = await statsRes.json();
-      document.getElementById('admin-stat-tests').textContent = stats.totalTests || 0;
-      document.getElementById('admin-stat-questions').textContent = stats.totalQuestions || 0;
-      document.getElementById('admin-stat-attempts').textContent = stats.totalAttempts || 0;
-      document.getElementById('admin-stat-violations').textContent = stats.totalViolations || 0;
+  const pdfFileInput = document.getElementById('pdf-file-input');
+  const uploadDropzone = document.getElementById('upload-dropzone');
+  const selectedFileLabel = document.getElementById('selected-file-label');
+  const uploadError = document.getElementById('upload-error');
+  let selectedPdfFile = null;
 
-      // 2. Tests
-      const testsRes = await authFetch('/api/admin/tests');
-      const tests = await testsRes.json();
-      document.getElementById('admin-tab-tests-count').textContent = tests.length;
-      renderAdminTests(tests);
-
-      // 3. Submissions
-      const attemptsRes = await authFetch('/api/admin/attempts');
-      const attempts = await attemptsRes.json();
-      document.getElementById('admin-tab-attempts-count').textContent = attempts.length;
-      renderAdminAttempts(attempts);
-    } catch (e) {
-      console.error('Error loading admin dashboard:', e);
-      showToast('Failed to load dashboard data.', 'error');
-    } finally {
-      hideSpinner();
-    }
+  function showUploadError(msg) {
+    uploadError.textContent = msg;
+    uploadError.style.display = 'block';
   }
 
-  function renderAdminTests(tests) {
-    const list = document.getElementById('admin-tests-list');
-    if (!tests || tests.length === 0) {
-      list.innerHTML = `
-        <div class="empty-state">
-          <div class="empty-state-icon">📋</div>
-          <p class="empty-state-msg">No exams created yet.<br>Click <strong>"+ Upload PDF &amp; Create Exam"</strong> to get started!</p>
-        </div>`;
-      return;
-    }
-
-    list.innerHTML = tests.map(t => `
-      <div class="test-card">
-        <div class="test-card-header">
-          <span class="badge" style="background: #e0e7ff; color: #4338ca;">${t.category}</span>
-          <span class="badge ${t.active ? 'badge-clean' : 'badge-warning'}">${t.active ? 'Active' : 'Disabled'}</span>
-        </div>
-        <h3 class="test-card-title">${t.title}</h3>
-        <p class="test-card-desc">${t.description || 'No description provided'}</p>
-        <div class="test-card-chips">
-          <span class="test-chip">⏱️ ${t.durationMinutes} mins</span>
-          <span class="test-chip">❓ ${t.questionCount} Questions</span>
-          <span class="test-chip">🛡️ ${t.proctorMode.toUpperCase()} Proctor</span>
-          <span class="test-chip">👥 ${t.attemptCount} Attempts</span>
-        </div>
-        <div style="display: flex; gap: 8px; margin-top: auto;">
-          <button type="button" class="btn btn-secondary btn-admin-export-excel" data-id="${t.id}" style="flex: 1; font-size: 12px; padding: 6px 10px;">
-            📥 Excel
-          </button>
-          <button class="btn btn-secondary btn-admin-toggle-test" data-id="${t.id}" style="font-size: 12px; padding: 6px 10px;">
-            ${t.active ? 'Disable' : 'Enable'}
-          </button>
-          <button class="btn btn-danger btn-admin-delete-test" data-id="${t.id}" style="font-size: 12px; padding: 6px 10px;">
-            Delete
-          </button>
-        </div>
-      </div>
-    `).join('');
-
-    list.querySelectorAll('.btn-admin-export-excel').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const id = btn.getAttribute('data-id');
-        downloadWithAuth(`/api/export/excel/test/${id}`, `Results-Test-${id}.xlsx`);
-      });
-    });
-
-    list.querySelectorAll('.btn-admin-toggle-test').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const id = btn.getAttribute('data-id');
-        await authFetch(`/api/admin/tests/${id}/toggle`, { method: 'PUT' });
-        loadAdminDashboard();
-      });
-    });
-
-    list.querySelectorAll('.btn-admin-delete-test').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        if (!confirm('Are you sure you want to delete this test? All questions and student attempts for it will also be deleted.')) return;
-        const id = btn.getAttribute('data-id');
-        await authFetch(`/api/admin/tests/${id}`, { method: 'DELETE' });
-        loadAdminDashboard();
-      });
-    });
+  function clearUploadError() {
+    uploadError.style.display = 'none';
+    uploadError.textContent = '';
   }
-
-  function renderAdminAttempts(attempts) {
-    const tbody = document.getElementById('admin-attempts-tbody');
-    if (!attempts || attempts.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 28px;">No student exam attempts recorded yet.</td></tr>`;
-      return;
-    }
-
-    tbody.innerHTML = attempts.map((a, idx) => `
-      <tr>
-        <td><strong>#${idx + 1}</strong></td>
-        <td><strong>${a.studentName}</strong> <br><small style="color: var(--text-muted);">${a.studentUsername}</small></td>
-        <td>${a.testTitle}</td>
-        <td><strong style="color: var(--primary);">${a.totalScore}</strong> / ${a.maxMarks}</td>
-        <td>${a.accuracy}%</td>
-        <td>${a.timeSpentFormatted}</td>
-        <td>
-          <span class="badge ${a.tabSwitchCount === 0 ? 'badge-clean' : 'badge-proctor'}">
-            ${a.tabSwitchCount} switches
-          </span>
-        </td>
-        <td>
-          <span class="badge ${a.integrityStatus === 'CLEAN' ? 'badge-clean' : (a.integrityStatus === 'FLAGGED' ? 'badge-warning' : 'badge-proctor')}">
-            ${a.integrityStatus}
-          </span>
-        </td>
-        <td>
-          <button class="btn btn-secondary btn-view-full-result" data-code="${a.attemptCode}" style="padding: 4px 8px; font-size: 11px;">
-            View Details
-          </button>
-        </td>
-      </tr>
-    `).join('');
-
-    tbody.querySelectorAll('.btn-view-full-result').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const code = btn.getAttribute('data-code');
-        openResultScorecard(code);
-      });
-    });
-  }
-
-  // Admin Tab Switcher
-  document.querySelectorAll('[data-admin-tab]').forEach(tab => {
-    tab.addEventListener('click', () => {
-      document.querySelectorAll('[data-admin-tab]').forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
-      const target = tab.getAttribute('data-admin-tab');
-      document.querySelectorAll('.admin-tab-content').forEach(c => c.style.display = 'none');
-      document.getElementById(`admin-tab-content-${target}`).style.display = 'block';
-    });
-  });
-
-  document.getElementById('btn-admin-create-test-trigger').addEventListener('click', () => {
-    document.querySelector('[data-admin-tab="upload"]').click();
-  });
-
-  document.getElementById('btn-admin-export-all-excel').addEventListener('click', (e) => {
-    e.preventDefault();
-    downloadWithAuth('/api/export/excel/all', 'All-Exam-Results.xlsx');
-  });
-
-  // Admin Upload PDF Form
-  const adminFileInput = document.getElementById('admin-file-input');
-  const adminDropzone = document.getElementById('admin-dropzone');
-  const adminSelectedFileLabel = document.getElementById('admin-selected-file-label');
-  const adminUploadError = document.getElementById('admin-upload-error');
-  let droppedPdfFile = null;
 
   function setSelectedPdf(file) {
     if (!file) return;
-    droppedPdfFile = file;
-    adminSelectedFileLabel.textContent = `Selected: ${file.name} (${Math.round(file.size / 1024)} KB)`;
-    if (adminUploadError) adminUploadError.style.display = 'none';
+    clearUploadError();
+
+    const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
+    if (!isPdf) {
+      selectedPdfFile = null;
+      selectedFileLabel.textContent = '';
+      showUploadError('Please select a valid .pdf file.');
+      return;
+    }
+
+    if (file.size > MAX_PDF_BYTES) {
+      selectedPdfFile = null;
+      selectedFileLabel.textContent = '';
+      showUploadError('File exceeds the 10 MB upload limit. Please choose a smaller PDF.');
+      return;
+    }
+
+    selectedPdfFile = file;
+    const kb = Math.max(1, Math.round(file.size / 1024));
+    const sizeLabel = kb >= 1024 ? `${(file.size / (1024 * 1024)).toFixed(2)} MB` : `${kb} KB`;
+    selectedFileLabel.textContent = `Selected: ${file.name} (${sizeLabel})`;
   }
 
-  adminFileInput.addEventListener('change', (e) => {
-    if (e.target.files.length > 0) {
+  document.getElementById('btn-browse-pdf').addEventListener('click', (e) => {
+    e.stopPropagation();
+    pdfFileInput.click();
+  });
+
+  uploadDropzone.addEventListener('click', () => pdfFileInput.click());
+
+  pdfFileInput.addEventListener('change', (e) => {
+    if (e.target.files && e.target.files.length > 0) {
       setSelectedPdf(e.target.files[0]);
     }
   });
 
-  if (adminDropzone) {
-    ['dragenter', 'dragover'].forEach(evt => {
-      adminDropzone.addEventListener(evt, (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        adminDropzone.classList.add('dragover');
-      });
+  ['dragenter', 'dragover'].forEach(evt => {
+    uploadDropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      uploadDropzone.classList.add('dragover');
     });
-    ['dragleave', 'drop'].forEach(evt => {
-      adminDropzone.addEventListener(evt, (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        adminDropzone.classList.remove('dragover');
-      });
-    });
-    adminDropzone.addEventListener('drop', (e) => {
-      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-        setSelectedPdf(e.dataTransfer.files[0]);
-      }
-    });
-  }
+  });
 
-  document.getElementById('admin-upload-pdf-form').addEventListener('submit', async (e) => {
+  ['dragleave', 'drop'].forEach(evt => {
+    uploadDropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      uploadDropzone.classList.remove('dragover');
+    });
+  });
+
+  uploadDropzone.addEventListener('drop', (e) => {
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      setSelectedPdf(e.dataTransfer.files[0]);
+    }
+  });
+
+  document.getElementById('pdf-upload-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (adminUploadError) adminUploadError.style.display = 'none';
+    clearUploadError();
 
-    const fileToUpload = (adminFileInput.files && adminFileInput.files.length > 0)
-      ? adminFileInput.files[0]
-      : droppedPdfFile;
-
+    const fileToUpload = selectedPdfFile || (pdfFileInput.files && pdfFileInput.files[0]) || null;
     if (!fileToUpload) {
-      const msg = 'Please choose an MCQ PDF file to upload.';
-      if (adminUploadError) {
-        adminUploadError.textContent = msg;
-        adminUploadError.style.display = 'block';
-      } else {
-        alert(msg);
-      }
+      showUploadError('Please select or drop an MCQ PDF file first.');
+      return;
+    }
+    if (fileToUpload.size > MAX_PDF_BYTES) {
+      showUploadError('File exceeds the 10 MB upload limit. Please choose a smaller PDF.');
       return;
     }
 
-    const btn = document.getElementById('btn-admin-submit-upload');
+    const durationVal = parseInt(document.getElementById('upload-duration').value, 10);
+    const posMarksVal = parseFloat(document.getElementById('upload-pos-marks').value);
+    const negMarksVal = parseFloat(document.getElementById('upload-neg-marks').value);
+
+    if (isNaN(durationVal) || durationVal < 1 || durationVal > 180) {
+      showUploadError('Duration must be between 1 and 180 minutes.');
+      return;
+    }
+    if (isNaN(posMarksVal) || posMarksVal <= 0) {
+      showUploadError('Marks per correct answer must be greater than 0.');
+      return;
+    }
+    if (isNaN(negMarksVal) || negMarksVal < 0) {
+      showUploadError('Negative penalty cannot be negative.');
+      return;
+    }
+
+    const btn = document.getElementById('btn-submit-upload');
     btn.disabled = true;
-    btn.textContent = 'Studying PDF with Apache PDFBox...';
+    btn.textContent = 'Studying PDF & Preparing Exam...';
+    showSpinner();
 
     const formData = new FormData();
     formData.append('file', fileToUpload);
-    formData.append('title', document.getElementById('admin-upload-title').value);
-    formData.append('category', document.getElementById('admin-upload-category').value || 'Computer Science');
-    formData.append('durationMinutes', document.getElementById('admin-upload-duration').value || '15');
-    formData.append('positiveMarks', document.getElementById('admin-upload-pos-marks').value || '1.0');
-    formData.append('negativeMarks', document.getElementById('admin-upload-neg-marks').value || '0.0');
-    formData.append('proctorMode', document.getElementById('admin-upload-proctor').value || 'strict');
+    formData.append('title', document.getElementById('upload-title').value.trim());
+    formData.append('category', document.getElementById('upload-category').value.trim() || 'General');
+    formData.append('durationMinutes', String(durationVal));
+    formData.append('positiveMarks', String(posMarksVal));
+    formData.append('negativeMarks', String(negMarksVal));
+    formData.append('proctorMode', document.getElementById('upload-proctor').value || 'strict');
 
     try {
-      const res = await authFetch('/api/admin/tests/upload', {
+      const uploadRes = await apiFetch('/api/tests/upload', {
         method: 'POST',
         body: formData
       });
 
-      if (!res.ok) {
-        const errMsg = await parseErrorMessage(res, 'Failed to create test from PDF');
-        throw new Error(errMsg);
+      if (!uploadRes.ok) {
+        throw new Error(await parseErrorMessage(uploadRes, 'Failed to parse PDF.'));
       }
 
-      const data = await res.json();
-      showToast(`Exam "${data.title}" created with ${data.questionCount} questions!`, 'success');
-      document.getElementById('admin-upload-pdf-form').reset();
-      adminSelectedFileLabel.textContent = '';
-      droppedPdfFile = null;
-      document.querySelector('[data-admin-tab="tests"]').click();
-      loadAdminDashboard();
+      const createdTest = await uploadRes.json();
+      showToast(`Extracted ${createdTest.questionCount} questions! Starting exam...`, 'success');
+
+      document.getElementById('pdf-upload-form').reset();
+      selectedPdfFile = null;
+      selectedFileLabel.textContent = '';
+
+      // Direct flow: upload -> take test
+      await startExam(createdTest.id);
     } catch (err) {
-      if (adminUploadError) {
-        adminUploadError.textContent = err.message;
-        adminUploadError.style.display = 'block';
-      }
-      alert(err.message);
+      showUploadError(err.message || 'Upload failed.');
+      showToast(err.message || 'Upload failed.', 'error');
     } finally {
+      hideSpinner();
       btn.disabled = false;
-      btn.textContent = 'Study PDF & Publish CBT Exam →';
+      btn.textContent = 'Upload PDF & Start CBT Test →';
     }
   });
 
-  /* =========================================================
-     3. STUDENT PORTAL LOGIC
-     ========================================================= */
-  async function loadStudentPortal() {
-    showSpinner();
-    try {
-      // 1. Available tests
-      const testsRes = await authFetch('/api/student/tests');
-      const tests = await testsRes.json();
-      document.getElementById('student-available-count').textContent = tests.length;
-      renderStudentAvailableTests(tests);
-
-      // 2. Past attempts
-      const historyRes = await authFetch('/api/student/attempts');
-      const history = await historyRes.json();
-      document.getElementById('student-history-count').textContent = history.length;
-      renderStudentHistory(history);
-    } catch (e) {
-      console.error('Error loading student portal:', e);
-      showToast('Failed to load portal data.', 'error');
-    } finally {
-      hideSpinner();
-    }
-  }
-
-  function switchStudentTab(tabName) {
-    document.querySelectorAll('[data-student-tab]').forEach(t => t.classList.remove('active'));
-    document.querySelector(`[data-student-tab="${tabName}"]`).classList.add('active');
-    document.querySelectorAll('.student-tab-content').forEach(c => c.style.display = 'none');
-    document.getElementById(`student-tab-content-${tabName}`).style.display = 'block';
-  }
-
-  document.querySelectorAll('[data-student-tab]').forEach(tab => {
+  // Home Tests Tabs (Available vs My Uploaded Tests)
+  document.querySelectorAll('[data-home-tab]').forEach(tab => {
     tab.addEventListener('click', () => {
-      switchStudentTab(tab.getAttribute('data-student-tab'));
+      document.querySelectorAll('[data-home-tab]').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      activeHomeTab = tab.getAttribute('data-home-tab');
+      loadHomeTests();
     });
   });
 
-  function renderStudentAvailableTests(tests) {
-    const grid = document.getElementById('student-available-grid');
+  async function loadHomeTests() {
+    const loadingEl = document.getElementById('home-tests-loading');
+    const grid = document.getElementById('home-tests-grid');
+    if (loadingEl) loadingEl.style.display = 'block';
+
+    try {
+      const [availRes, mineRes] = await Promise.all([
+        apiFetch('/api/tests'),
+        apiFetch('/api/tests/mine')
+      ]);
+
+      const availableTests = availRes.ok ? await availRes.json() : [];
+      const myTests = mineRes.ok ? await mineRes.json() : [];
+
+      document.getElementById('home-available-count').textContent = availableTests.length;
+      document.getElementById('home-mine-count').textContent = myTests.length;
+
+      const list = activeHomeTab === 'mine' ? myTests : availableTests;
+      renderHomeTestsGrid(grid, list, activeHomeTab === 'mine');
+    } catch (err) {
+      grid.innerHTML = `<div class="empty-state"><div class="empty-state-icon">⚠️</div><p class="empty-state-msg">${escapeHtml(err.message || 'Could not load tests.')}</p></div>`;
+    } finally {
+      if (loadingEl) loadingEl.style.display = 'none';
+    }
+  }
+
+  function renderHomeTestsGrid(grid, tests, isMineTab) {
     if (!tests || tests.length === 0) {
       grid.innerHTML = `
         <div class="empty-state">
-          <div class="empty-state-icon">🎓</div>
-          <p class="empty-state-msg">No examinations are currently active.<br>Please check back later.</p>
+          <div class="empty-state-icon">📄</div>
+          <p class="empty-state-msg">${isMineTab
+            ? 'You have not uploaded any PDFs in this session yet.'
+            : 'No tests available yet. Upload an MCQ PDF above to start!'}</p>
         </div>`;
       return;
     }
@@ -803,90 +827,157 @@ document.addEventListener('DOMContentLoaded', () => {
     grid.innerHTML = tests.map(t => `
       <div class="test-card">
         <div class="test-card-header">
-          <span class="badge" style="background: #e0e7ff; color: #4338ca;">${t.category}</span>
-          <span class="badge badge-clean">Active</span>
+          <span class="badge" style="background: var(--primary-light); color: var(--primary);">${escapeHtml(t.category)}</span>
+          <span class="badge ${t.active ? 'badge-clean' : 'badge-warning'}">${t.active ? 'Active' : 'Disabled'}</span>
         </div>
-        <h3 class="test-card-title">${t.title}</h3>
-        <p class="test-card-desc">${t.description || 'Proctored examination'}</p>
+        <h3 class="test-card-title">${escapeHtml(t.title)}</h3>
+        <p class="test-card-desc">${escapeHtml(t.description || 'Proctored MCQ examination')}</p>
         <div class="test-card-chips">
           <span class="test-chip">⏱️ ${t.durationMinutes} mins</span>
           <span class="test-chip">❓ ${t.questionCount} Questions</span>
           <span class="test-chip">🎯 +${t.positiveMarks}, -${t.negativeMarks} Marks</span>
-          <span class="test-chip">🛡️ ${t.proctorMode.toUpperCase()} PROCTOR</span>
+          <span class="test-chip">🛡️ ${escapeHtml((t.proctorMode || 'strict').toUpperCase())}</span>
         </div>
-        <button class="btn btn-primary btn-student-start-exam" data-id="${t.id}" style="width: 100%; margin-top: auto;">
-          Start Examination →
-        </button>
+        <div style="display: flex; gap: 8px; margin-top: auto; flex-wrap: wrap;">
+          ${t.active ? `
+            <button type="button" class="btn btn-primary btn-start-test" data-id="${t.id}" style="flex: 1;">
+              Start Test →
+            </button>` : ''}
+          ${isMineTab ? `
+            <button type="button" class="btn btn-secondary btn-export-test-excel" data-id="${t.id}" style="font-size: 12px; padding: 8px 10px;">
+              📥 Excel
+            </button>
+            <button type="button" class="btn btn-secondary btn-toggle-test" data-id="${t.id}" style="font-size: 12px; padding: 8px 10px;">
+              ${t.active ? 'Disable' : 'Enable'}
+            </button>
+            <button type="button" class="btn btn-danger btn-delete-test" data-id="${t.id}" style="font-size: 12px; padding: 8px 10px;">
+              Delete
+            </button>` : ''}
+        </div>
       </div>
     `).join('');
 
-    grid.querySelectorAll('.btn-student-start-exam').forEach(btn => {
+    grid.querySelectorAll('.btn-start-test').forEach(btn => {
+      btn.addEventListener('click', () => startExam(btn.getAttribute('data-id')));
+    });
+
+    grid.querySelectorAll('.btn-export-test-excel').forEach(btn => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-id');
-        startStudentExam(id);
-      });
-    });
-  }
-
-  function renderStudentHistory(history) {
-    const tbody = document.getElementById('student-history-tbody');
-    if (!history || history.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 28px;">You haven't attempted any exams yet. Start one from the Available Exams tab!</td></tr>`;
-      return;
-    }
-
-    tbody.innerHTML = history.map(a => `
-      <tr>
-        <td><strong>${a.testTitle}</strong></td>
-        <td><strong style="color: var(--primary);">${a.totalScore}</strong> / ${a.maxMarks}</td>
-        <td>${a.percentage}%</td>
-        <td>${a.accuracy}%</td>
-        <td>${a.timeSpentFormatted}</td>
-        <td>
-          <span class="badge ${a.tabSwitchCount === 0 ? 'badge-clean' : 'badge-proctor'}">
-            ${a.tabSwitchCount} switches
-          </span>
-        </td>
-        <td>
-          <span class="badge ${a.integrityStatus === 'CLEAN' ? 'badge-clean' : (a.integrityStatus === 'FLAGGED' ? 'badge-warning' : 'badge-proctor')}">
-            ${a.integrityStatus}
-          </span>
-        </td>
-        <td>${a.submittedAt ? a.submittedAt.replace('T', ' ').substring(0, 16) : 'N/A'}</td>
-        <td style="white-space: nowrap;">
-          <button class="btn btn-secondary btn-view-full-result" data-code="${a.attemptCode}" style="padding: 4px 8px; font-size: 11px;">
-            Analytics
-          </button>
-          <button type="button" class="btn btn-primary btn-student-export-pdf" data-code="${a.attemptCode}" style="padding: 4px 8px; font-size: 11px;">
-            PDF
-          </button>
-        </td>
-      </tr>
-    `).join('');
-
-    tbody.querySelectorAll('.btn-student-export-pdf').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const code = btn.getAttribute('data-code');
-        downloadWithAuth(`/api/export/pdf/${code}`, `Scorecard-${code.substring(0, 8)}.pdf`);
+        downloadFile(`/api/export/excel/test/${id}`, `Results-Test-${id}.xlsx`);
       });
     });
 
-    tbody.querySelectorAll('.btn-view-full-result').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const code = btn.getAttribute('data-code');
-        openResultScorecard(code);
+    grid.querySelectorAll('.btn-toggle-test').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-id');
+        try {
+          const res = await apiFetch(`/api/tests/${id}/toggle`, { method: 'PUT' });
+          if (!res.ok) throw new Error(await parseErrorMessage(res, 'Could not update test status.'));
+          showToast('Test status updated.', 'success');
+          loadHomeTests();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    });
+
+    grid.querySelectorAll('.btn-delete-test').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Delete this test and its attempts?')) return;
+        const id = btn.getAttribute('data-id');
+        try {
+          const res = await apiFetch(`/api/tests/${id}`, { method: 'DELETE' });
+          if (!res.ok) throw new Error(await parseErrorMessage(res, 'Could not delete test.'));
+          showToast('Test deleted.', 'success');
+          loadHomeTests();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
       });
     });
   }
 
   /* =========================================================
-     4. REAL CBT EXAM RUNNER & TAB SWITCH AUTO-SUBMIT PROCTOR
+     5. MY HISTORY (LOGGED-IN USERS ONLY)
      ========================================================= */
-  async function startStudentExam(testId) {
+  async function loadHistory() {
+    const tbody = document.getElementById('history-tbody');
+    const historyError = document.getElementById('history-error');
+    historyError.style.display = 'none';
+    showSpinner();
+
     try {
-      const res = await authFetch(`/api/student/tests/${testId}/start`, { method: 'POST' });
+      const res = await apiFetch('/api/history/attempts');
+      if (!res.ok) {
+        throw new Error(await parseErrorMessage(res, 'Failed to load attempt history.'));
+      }
+      const attempts = await res.json();
+      document.getElementById('history-count').textContent = attempts.length;
+
+      if (!attempts || attempts.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 28px;">No past attempts yet. Upload a PDF or pick a test on Home to start!</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = attempts.map(a => `
+        <tr>
+          <td><strong>${escapeHtml(a.testTitle)}</strong></td>
+          <td><strong style="color: var(--primary);">${a.totalScore}</strong> / ${a.maxMarks}</td>
+          <td>${a.percentage}%</td>
+          <td>${a.accuracy}%</td>
+          <td>${escapeHtml(a.timeSpentFormatted)}</td>
+          <td>
+            <span class="badge ${a.tabSwitchCount === 0 ? 'badge-clean' : 'badge-proctor'}">
+              ${a.tabSwitchCount} switches
+            </span>
+          </td>
+          <td>
+            <span class="badge ${a.integrityStatus === 'CLEAN' ? 'badge-clean' : (a.integrityStatus === 'FLAGGED' ? 'badge-warning' : 'badge-proctor')}">
+              ${escapeHtml(a.integrityStatus)}
+            </span>
+          </td>
+          <td>${a.submittedAt ? escapeHtml(a.submittedAt.replace('T', ' ').substring(0, 16)) : 'In Progress'}</td>
+          <td style="white-space: nowrap;">
+            <button type="button" class="btn btn-secondary btn-view-result" data-code="${escapeHtml(a.attemptCode)}" style="padding: 4px 10px; font-size: 12px;">
+              Result
+            </button>
+            <button type="button" class="btn btn-primary btn-download-attempt-pdf" data-code="${escapeHtml(a.attemptCode)}" style="padding: 4px 10px; font-size: 12px;">
+              PDF
+            </button>
+          </td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('.btn-view-result').forEach(btn => {
+        btn.addEventListener('click', () => openResultScorecard(btn.getAttribute('data-code')));
+      });
+
+      tbody.querySelectorAll('.btn-download-attempt-pdf').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const code = btn.getAttribute('data-code');
+          downloadFile(`/api/export/pdf/${code}`, `Scorecard-${code.substring(0, 8)}.pdf`);
+        });
+      });
+    } catch (err) {
+      historyError.textContent = err.message;
+      historyError.style.display = 'block';
+    } finally {
+      hideSpinner();
+    }
+  }
+
+  /* =========================================================
+     6. CBT EXAM RUNNER & TAB-SWITCH PROCTORING
+     ========================================================= */
+  async function startExam(testId) {
+    showSpinner();
+    try {
+      const res = await apiFetch(`/api/tests/${testId}/start`, { method: 'POST' });
+      if (!res.ok) {
+        throw new Error(await parseErrorMessage(res, 'Could not start exam.'));
+      }
       const testView = await res.json();
-      if (!res.ok) throw new Error(testView.message || 'Cannot start exam');
 
       currentExamView = testView;
       activeAttemptCode = testView.attemptCode;
@@ -896,11 +987,12 @@ document.addEventListener('DOMContentLoaded', () => {
       remainingSeconds = testView.durationMinutes * 60;
       isExamActive = true;
 
-      // Populate meta
+      const candidateName = currentUser ? (currentUser.fullName || currentUser.username) : 'Guest';
       document.getElementById('exam-title-display').textContent = testView.title;
-      document.getElementById('exam-candidate-display').textContent = currentUser.fullName || currentUser.username;
-      document.getElementById('palette-candidate-name').textContent = currentUser.fullName || currentUser.username;
-      document.getElementById('avatar-initials').textContent = (currentUser.fullName || currentUser.username).charAt(0).toUpperCase();
+      document.getElementById('exam-candidate-display').textContent = candidateName;
+      document.getElementById('palette-candidate-name').textContent = candidateName;
+      document.getElementById('avatar-initials').textContent = candidateName.charAt(0).toUpperCase();
+      document.getElementById('palette-proctor-label').textContent = `Proctor: ${(testView.proctorMode || 'strict').toUpperCase()}`;
       document.getElementById('q-total-num').textContent = testView.questions.length;
       document.getElementById('q-marks-indicator').textContent = `+${testView.positiveMarks}, -${testView.negativeMarks} Marks`;
 
@@ -908,16 +1000,17 @@ document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('exam-switch-count').textContent = '0';
 
       testView.questions.forEach((q, idx) => {
-        questionStates[q.id] = (idx === 0) ? 'not_answered' : 'not_visited';
+        questionStates[q.id] = idx === 0 ? 'not_answered' : 'not_visited';
       });
 
-      showView('exam');
+      showView('exam', '#exam');
       renderCurrentExamQuestion();
       updateExamPalette();
       startExamTimer();
-      setupExamProctorListeners();
-    } catch (e) {
-      alert(e.message);
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      hideSpinner();
     }
   }
 
@@ -939,7 +1032,7 @@ document.addEventListener('DOMContentLoaded', () => {
         osc.start();
         osc.stop(audioCtx.currentTime + 0.45);
       }
-    } catch (e) {}
+    } catch {}
   }
 
   function startExamTimer() {
@@ -947,81 +1040,87 @@ document.addEventListener('DOMContentLoaded', () => {
     const timerText = document.getElementById('timer-text');
     const examTimerBox = document.getElementById('exam-timer');
 
-    examTimerInterval = setInterval(() => {
-      remainingSeconds--;
-      const m = Math.floor(remainingSeconds / 60);
-      const s = remainingSeconds % 60;
+    const updateDisplay = () => {
+      const safeSec = Math.max(0, remainingSeconds);
+      const m = Math.floor(safeSec / 60);
+      const s = safeSec % 60;
       timerText.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 
-      if (remainingSeconds <= 60) {
+      if (safeSec <= 60) {
         examTimerBox.className = 'timer-box timer-danger';
-      } else if (remainingSeconds <= 180) {
+      } else if (safeSec <= 180) {
         examTimerBox.className = 'timer-box timer-warning';
       } else {
         examTimerBox.className = 'timer-box';
       }
+    };
 
+    updateDisplay();
+    examTimerInterval = setInterval(() => {
+      remainingSeconds--;
+      updateDisplay();
       if (remainingSeconds <= 0) {
         clearInterval(examTimerInterval);
-        submitStudentExam('TIMEOUT');
+        submitCurrentExam('TIMEOUT');
       }
     }, 1000);
   }
 
-  function setupExamProctorListeners() {
-    const handleViolation = async (type, desc) => {
-      if (!isExamActive || !activeAttemptCode) return;
-      const now = Date.now();
-      if (now - lastViolationTime < 1200) return;
-      lastViolationTime = now;
+  // Register global proctor listeners once so retaking tests never stacks listeners
+  async function reportProctorViolation(type, desc) {
+    if (!isExamActive || !activeAttemptCode) return;
+    const now = Date.now();
+    if (now - lastViolationTime < 1200) return;
+    lastViolationTime = now;
 
-      playAlertSound();
+    playAlertSound();
 
-      try {
-        const res = await authFetch(`/api/student/attempts/${activeAttemptCode}/violation`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ type, description: desc })
-        });
-        const data = await res.json();
+    try {
+      const res = await apiFetch(`/api/attempts/${activeAttemptCode}/violation`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type, description: desc })
+      });
+      if (!res.ok) return;
+      const data = await res.json();
 
-        document.getElementById('header-switch-count').textContent = data.tabSwitchCount;
-        document.getElementById('exam-switch-count').textContent = data.tabSwitchCount;
+      document.getElementById('header-switch-count').textContent = data.tabSwitchCount;
+      document.getElementById('exam-switch-count').textContent = data.tabSwitchCount;
 
-        if (data.autoSubmitted) {
-          isExamActive = false;
-          if (examTimerInterval) clearInterval(examTimerInterval);
+      if (data.autoSubmitted) {
+        isExamActive = false;
+        if (examTimerInterval) clearInterval(examTimerInterval);
 
-          document.getElementById('modal-violation-text').innerHTML = `
-            You switched tabs or lost window focus during the examination.
-            <br><br>
-            <strong>Total server-registered tab switches: ${data.tabSwitchCount}</strong>
-            <br><br>
-            As per strict anti-cheating regulations, <strong>your examination has been automatically submitted</strong>.
-          `;
-          modalViolation.classList.add('active');
-
-          await submitStudentExam('TAB_SWITCH');
-        }
-      } catch (e) {
-        console.error('Failed to report violation', e);
+        document.getElementById('modal-violation-text').innerHTML = `
+          You switched tabs or lost window focus during the examination.
+          <br><br>
+          <strong>Total server-registered tab switches: ${data.tabSwitchCount}</strong>
+          <br><br>
+          As per proctoring regulations, <strong>your examination has been automatically submitted</strong>.
+        `;
+        modalViolation.classList.add('active');
+        await submitCurrentExam('TAB_SWITCH');
+      } else {
+        showToast(`Warning: Tab switch #${data.tabSwitchCount} recorded! Next violation will auto-submit.`, 'error');
       }
-    };
-
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden && isExamActive) {
-        handleViolation('TAB_SWITCH', 'Switched to another tab or minimized window');
-      }
-    });
-
-    window.addEventListener('blur', () => {
-      setTimeout(() => {
-        if (!document.hasFocus() && isExamActive) {
-          handleViolation('WINDOW_BLUR', 'Test window lost focus (clicked outside or switched app)');
-        }
-      }, 150);
-    });
+    } catch (e) {
+      console.error('Failed to report violation:', e);
+    }
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && isExamActive) {
+      reportProctorViolation('TAB_SWITCH', 'Switched to another tab or minimized window');
+    }
+  });
+
+  window.addEventListener('blur', () => {
+    setTimeout(() => {
+      if (!document.hasFocus() && isExamActive) {
+        reportProctorViolation('WINDOW_BLUR', 'Test window lost focus (clicked outside or switched app)');
+      }
+    }, 150);
+  });
 
   function renderCurrentExamQuestion() {
     const q = currentExamView.questions[currentQuestionIdx];
@@ -1031,12 +1130,11 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('q-topic-tag').textContent = q.topic || 'General';
     document.getElementById('q-text-display').textContent = q.question;
 
-    // Update progress bar
     const total = currentExamView.questions.length;
     const answered = Object.keys(userAnswers).length;
     const pct = total > 0 ? Math.round((answered / total) * 100) : 0;
     const bar = document.getElementById('exam-progress-bar');
-    if (bar) bar.style.width = pct + '%';
+    if (bar) bar.style.width = `${pct}%`;
 
     const container = document.getElementById('q-options-container');
     container.innerHTML = '';
@@ -1044,14 +1142,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
     q.options.forEach((optText, optIdx) => {
       const letter = ['A', 'B', 'C', 'D', 'E'][optIdx] || 'A';
-      const isSelected = (selectedOpt === optIdx);
+      const isSelected = selectedOpt === optIdx;
 
       const card = document.createElement('div');
       card.className = `opt-card ${isSelected ? 'selected' : ''}`;
-      card.innerHTML = `
-        <div class="opt-letter">${letter}</div>
-        <div class="opt-text">${optText}</div>
-      `;
+
+      const letterDiv = document.createElement('div');
+      letterDiv.className = 'opt-letter';
+      letterDiv.textContent = letter;
+
+      const textDiv = document.createElement('div');
+      textDiv.className = 'opt-text';
+      textDiv.textContent = optText;
+
+      card.appendChild(letterDiv);
+      card.appendChild(textDiv);
 
       card.addEventListener('click', () => {
         userAnswers[q.id] = optIdx;
@@ -1063,7 +1168,7 @@ document.addEventListener('DOMContentLoaded', () => {
       container.appendChild(card);
     });
 
-    document.getElementById('btn-prev-q').disabled = (currentQuestionIdx === 0);
+    document.getElementById('btn-prev-q').disabled = currentQuestionIdx === 0;
   }
 
   function updateExamPalette() {
@@ -1101,7 +1206,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Question Actions
   document.getElementById('btn-prev-q').addEventListener('click', () => {
     if (currentQuestionIdx > 0) {
       currentQuestionIdx--;
@@ -1128,20 +1232,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('btn-save-next').addEventListener('click', () => {
     const q = currentExamView.questions[currentQuestionIdx];
-    if (userAnswers[q.id] !== undefined) {
-      questionStates[q.id] = 'answered';
-    } else {
-      questionStates[q.id] = 'not_answered';
-    }
+    questionStates[q.id] = userAnswers[q.id] !== undefined ? 'answered' : 'not_answered';
     if (currentQuestionIdx < currentExamView.questions.length - 1) currentQuestionIdx++;
     renderCurrentExamQuestion();
     updateExamPalette();
   });
 
-  // Manual Submission Confirmation
   document.getElementById('btn-manual-submit').addEventListener('click', () => {
     const answeredCount = Object.keys(userAnswers).length;
-    document.getElementById('modal-submit-summary').textContent = 
+    document.getElementById('modal-submit-summary').textContent =
       `Answered: ${answeredCount} / ${currentExamView.questions.length} questions.`;
     modalConfirmSubmit.classList.add('active');
   });
@@ -1152,23 +1251,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('btn-confirm-submit').addEventListener('click', async () => {
     modalConfirmSubmit.classList.remove('active');
-    isExamActive = false;
-    if (examTimerInterval) clearInterval(examTimerInterval);
-    await submitStudentExam('MANUAL');
+    await submitCurrentExam('MANUAL');
   });
 
   document.getElementById('btn-modal-view-results').addEventListener('click', () => {
     modalViolation.classList.remove('active');
   });
 
-  async function submitStudentExam(reason) {
+  async function submitCurrentExam(reason) {
     isExamActive = false;
     if (examTimerInterval) clearInterval(examTimerInterval);
 
-    const timeSpent = (currentExamView.durationMinutes * 60) - remainingSeconds;
+    const attemptCode = activeAttemptCode;
+    const timeSpent = currentExamView ? (currentExamView.durationMinutes * 60) - remainingSeconds : 0;
 
+    showSpinner();
     try {
-      const res = await authFetch(`/api/student/attempts/${activeAttemptCode}/submit`, {
+      const res = await apiFetch(`/api/attempts/${attemptCode}/submit`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1178,61 +1277,80 @@ document.addEventListener('DOMContentLoaded', () => {
         })
       });
 
+      if (!res.ok) {
+        throw new Error(await parseErrorMessage(res, 'Failed to submit examination.'));
+      }
+
       const fullResult = await res.json();
       displayResultScorecard(fullResult);
-    } catch (e) {
-      console.error('Error submitting exam:', e);
+      if (reason === 'MANUAL') {
+        showToast('Exam submitted successfully!', 'success');
+      } else if (reason === 'TIMEOUT') {
+        showToast('Time expired — exam auto-submitted.', 'info');
+      }
+    } catch (err) {
+      showToast(err.message || 'Error submitting exam.', 'error');
+    } finally {
+      hideSpinner();
     }
   }
 
   /* =========================================================
-     5. RESULTS & VISUAL ANALYTICS DASHBOARD
+     7. RESULTS & VISUAL ANALYTICS
      ========================================================= */
-  async function openResultScorecard(attemptCode) {
+  async function openResultScorecard(attemptCode, fallbackToHomeOnError = false) {
+    showSpinner();
     try {
-      const url = (currentUser && currentUser.role === 'ROLE_ADMIN')
-        ? `/api/admin/attempts/${attemptCode}`
-        : `/api/student/attempts/${attemptCode}`;
-      const res = await authFetch(url);
+      const res = await apiFetch(`/api/attempts/${attemptCode}`);
       if (!res.ok) {
-        throw new Error(await parseErrorMessage(res, 'Failed to load scorecard'));
+        throw new Error(await parseErrorMessage(res, 'Failed to load scorecard.'));
       }
       const fullResult = await res.json();
       displayResultScorecard(fullResult);
-    } catch (e) {
-      alert('Failed to load scorecard: ' + e.message);
+    } catch (err) {
+      showToast(err.message, 'error');
+      if (fallbackToHomeOnError) {
+        sessionStorage.removeItem('examguard_last_result_code');
+        showView('home', '#home');
+        loadHomeTests();
+      }
+    } finally {
+      hideSpinner();
     }
   }
 
   function displayResultScorecard(res) {
     const a = res.attempt;
+    currentResultAttemptCode = a.attemptCode;
+    currentResultTestId = a.testId;
+    sessionStorage.setItem('examguard_last_result_code', a.attemptCode);
 
+    document.getElementById('res-test-title').textContent = a.testTitle || 'Official CBT Examination Result';
     document.getElementById('res-score-marks').textContent = a.totalScore;
     document.getElementById('res-max-marks').textContent = a.maxMarks;
     document.getElementById('res-percentage').textContent = `${a.percentage}%`;
+    document.getElementById('res-accuracy').textContent = `${a.accuracy}%`;
 
     const statusBadge = document.getElementById('res-status-badge');
     if (a.autoSubmitted) {
-      statusBadge.textContent = 'Auto-Submitted (Tab Violation)';
+      statusBadge.textContent = a.submitReason || 'Auto-Submitted';
       statusBadge.style.color = '#f87171';
     } else {
       statusBadge.textContent = 'Completed Normally';
       statusBadge.style.color = '#34d399';
     }
 
-    // Tab Switches
     document.getElementById('res-tab-switches-num').textContent = a.tabSwitchCount;
     const integBox = document.getElementById('res-integrity-count');
     const integDesc = document.getElementById('res-integrity-desc');
     if (a.tabSwitchCount > 0) {
       integBox.className = 'integrity-count alert';
-      integDesc.innerHTML = `<strong style="color: #fca5a5;">Server Flagged for Cheating:</strong> ${a.tabSwitchCount} tab switch(es) / focus changes recorded during this exam.`;
+      integDesc.innerHTML = `<strong style="color: #fca5a5;">Flagged:</strong> ${a.tabSwitchCount} tab switch(es) / focus changes recorded during this exam.`;
     } else {
       integBox.className = 'integrity-count clean';
       integDesc.textContent = 'Clean exam attempt. Zero tab switches recorded by the proctor.';
     }
 
-    // Quick Stats
     const totalCorrect = res.questionReviews.filter(r => r.correct).length;
     const totalIncorrect = res.questionReviews.filter(r => r.attempted && !r.correct).length;
     const totalUnattempted = res.questionReviews.filter(r => !r.attempted).length;
@@ -1242,16 +1360,14 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('res-stat-unattempted').textContent = totalUnattempted;
     document.getElementById('res-stat-time').textContent = a.timeSpentFormatted;
 
-    // Visual Charts with Chart.js
-    renderResultCharts(totalCorrect, totalIncorrect, totalUnattempted, res.topicAnalysis);
+    renderResultCharts(totalCorrect, totalIncorrect, totalUnattempted, res.topicAnalysis || []);
 
-    // Topic Performance Table
     const topicTbody = document.getElementById('res-topic-tbody');
     if (res.topicAnalysis && res.topicAnalysis.length > 0) {
       document.getElementById('res-topic-table-section').style.display = 'block';
       topicTbody.innerHTML = res.topicAnalysis.map(t => `
         <tr>
-          <td><strong>${t.topic}</strong></td>
+          <td><strong>${escapeHtml(t.topic)}</strong></td>
           <td>${t.totalQuestions}</td>
           <td><span style="color: var(--success); font-weight: 700;">${t.correct}</span></td>
           <td><span style="color: var(--danger); font-weight: 700;">${t.incorrect}</span></td>
@@ -1270,7 +1386,6 @@ document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('res-topic-table-section').style.display = 'none';
     }
 
-    // Violations Audit Log
     const auditSection = document.getElementById('res-audit-section');
     const auditTbody = document.getElementById('res-audit-tbody');
     if (res.violations && res.violations.length > 0) {
@@ -1278,37 +1393,37 @@ document.addEventListener('DOMContentLoaded', () => {
       auditTbody.innerHTML = res.violations.map(v => `
         <tr>
           <td><strong>#${v.violationNumber}</strong></td>
-          <td><span class="badge badge-proctor">${v.type}</span></td>
-          <td>${v.timestamp}</td>
-          <td>${v.description}</td>
+          <td><span class="badge badge-proctor">${escapeHtml(v.type)}</span></td>
+          <td>${escapeHtml(v.timestamp)}</td>
+          <td>${escapeHtml(v.description)}</td>
         </tr>
       `).join('');
     } else {
       auditSection.style.display = 'none';
     }
 
-    // Review counts
     document.getElementById('count-rev-all').textContent = res.questionReviews.length;
     document.getElementById('count-rev-correct').textContent = totalCorrect;
     document.getElementById('count-rev-incorrect').textContent = totalIncorrect;
     document.getElementById('count-rev-unattempted').textContent = totalUnattempted;
 
     window.currentReviewItems = res.questionReviews;
+    document.querySelectorAll('.filter-tab[data-filter]').forEach(t => t.classList.remove('active'));
+    const allTab = document.querySelector('.filter-tab[data-filter="all"]');
+    if (allTab) allTab.classList.add('active');
     renderDetailedQuestionReviews('all');
 
-    // PDF Download Link
-    const pdfBtn = document.getElementById('btn-download-pdf-scorecard');
-    pdfBtn.href = '#';
-    pdfBtn.onclick = (e) => {
-      e.preventDefault();
-      downloadWithAuth(`/api/export/pdf/${a.attemptCode}`, `Scorecard-${a.attemptCode.substring(0, 8)}.pdf`);
-    };
+    const guestSaveBanner = document.getElementById('guest-save-banner');
+    if (guestSaveBanner) {
+      guestSaveBanner.style.display = currentUser ? 'none' : 'flex';
+    }
 
-    showView('results');
+    showView('results', `#result=${a.attemptCode}`);
   }
 
   function renderResultCharts(correct, incorrect, unattempted, topicAnalysis) {
-    // 1. Accuracy Doughnut Chart
+    if (typeof Chart === 'undefined') return;
+
     const ctxDoughnut = document.getElementById('chart-doughnut-breakdown').getContext('2d');
     if (doughnutChart) doughnutChart.destroy();
 
@@ -1326,26 +1441,20 @@ document.addEventListener('DOMContentLoaded', () => {
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: {
-          legend: { position: 'bottom' }
-        }
+        plugins: { legend: { position: 'bottom' } }
       }
     });
 
-    // 2. Topic Performance Bar Chart
     const ctxBar = document.getElementById('chart-bar-topics').getContext('2d');
     if (barTopicsChart) barTopicsChart.destroy();
-
-    const topicLabels = topicAnalysis.map(t => t.topic);
-    const topicAccuracies = topicAnalysis.map(t => t.accuracyPercentage);
 
     barTopicsChart = new Chart(ctxBar, {
       type: 'bar',
       data: {
-        labels: topicLabels,
+        labels: topicAnalysis.map(t => t.topic),
         datasets: [{
           label: 'Accuracy (%)',
-          data: topicAccuracies,
+          data: topicAnalysis.map(t => t.accuracyPercentage),
           backgroundColor: '#6366f1',
           borderRadius: 6
         }]
@@ -1357,12 +1466,10 @@ document.addEventListener('DOMContentLoaded', () => {
           y: {
             beginAtZero: true,
             max: 100,
-            ticks: { callback: v => v + '%' }
+            ticks: { callback: v => `${v}%` }
           }
         },
-        plugins: {
-          legend: { display: false }
-        }
+        plugins: { legend: { display: false } }
       }
     });
   }
@@ -1375,9 +1482,14 @@ document.addEventListener('DOMContentLoaded', () => {
     else if (filter === 'unattempted') filtered = items.filter(r => !r.attempted);
 
     const list = document.getElementById('review-questions-list');
+    if (filtered.length === 0) {
+      list.innerHTML = `<p style="color: var(--text-muted); text-align: center; padding: 20px;">No questions match this filter.</p>`;
+      return;
+    }
+
     list.innerHTML = filtered.map(r => {
-      let statusClass = r.correct ? 'is-correct' : (r.attempted ? 'is-incorrect' : 'is-unattempted');
-      let statusBadge = r.correct
+      const statusClass = r.correct ? 'is-correct' : (r.attempted ? 'is-incorrect' : 'is-unattempted');
+      const statusBadge = r.correct
         ? `<span class="badge badge-clean">✓ Correct (+${r.marksEarned})</span>`
         : (r.attempted
           ? `<span class="badge badge-proctor">✗ Incorrect (${r.marksEarned})</span>`
@@ -1402,7 +1514,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         return `
           <div class="review-option ${cls}">
-            <span><strong>${letter}.</strong> ${opt}</span>
+            <span><strong>${letter}.</strong> ${escapeHtml(opt)}</span>
             ${badge}
           </div>
         `;
@@ -1413,13 +1525,13 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="review-item-header">
             <div>
               <span class="q-num-badge">Question ${r.questionNumber}</span>
-              <span class="badge" style="background: #ede9fe; color: #6d28d9; margin-left: 6px;">${r.topic}</span>
+              <span class="badge" style="background: var(--purple-bg); color: var(--purple); margin-left: 6px;">${escapeHtml(r.topic || 'General')}</span>
             </div>
             ${statusBadge}
           </div>
-          <div class="review-question-text">${r.question}</div>
+          <div class="review-question-text">${escapeHtml(r.question)}</div>
           <div class="review-options-list">${optsHtml}</div>
-          ${r.explanation ? `<div class="explanation-box"><strong>Explanation:</strong> ${r.explanation}</div>` : ''}
+          ${r.explanation ? `<div class="explanation-box"><strong>Explanation:</strong> ${escapeHtml(r.explanation)}</div>` : ''}
         </div>
       `;
     }).join('');
@@ -1433,41 +1545,55 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  document.getElementById('btn-download-pdf-scorecard').addEventListener('click', () => {
+    if (!currentResultAttemptCode) return;
+    downloadFile(`/api/export/pdf/${currentResultAttemptCode}`, `Scorecard-${currentResultAttemptCode.substring(0, 8)}.pdf`);
+  });
+
   document.getElementById('btn-print-scorecard').addEventListener('click', () => window.print());
 
-  document.getElementById('btn-back-to-portal').addEventListener('click', () => {
-    if (currentUser && currentUser.role === 'ROLE_ADMIN') {
-      showView('admin');
-      loadAdminDashboard();
-    } else {
-      showView('student');
-      loadStudentPortal();
+  document.getElementById('btn-retake-test').addEventListener('click', () => {
+    if (currentResultTestId) {
+      startExam(currentResultTestId);
     }
   });
 
+  document.getElementById('btn-back-to-home').addEventListener('click', () => {
+    showView('home', '#home');
+    loadHomeTests();
+  });
+
   /* =========================================================
-     6. LEADERBOARD VIEW
+     8. LEADERBOARD VIEW
      ========================================================= */
   async function loadLeaderboard(testId = null) {
+    const lbError = document.getElementById('leaderboard-error');
+    lbError.style.display = 'none';
+    showSpinner();
+
     try {
-      // 1. Populate test selector
       const select = document.getElementById('leaderboard-test-select');
-      const testsRes = await authFetch(currentUser && currentUser.role === 'ROLE_ADMIN' ? '/api/admin/tests' : '/api/student/tests');
-      const tests = await testsRes.json();
+      const testsRes = await apiFetch('/api/tests');
+      const tests = testsRes.ok ? await testsRes.json() : [];
 
       select.innerHTML = '<option value="global">🏆 Global Leaderboard (All Tests)</option>' +
-        tests.map(t => `<option value="${t.id}" ${testId == t.id ? 'selected' : ''}>${t.title}</option>`).join('');
+        tests.map(t => `<option value="${t.id}" ${String(testId) === String(t.id) ? 'selected' : ''}>${escapeHtml(t.title)}</option>`).join('');
 
-      // 2. Fetch leaderboard data
       const url = testId && testId !== 'global'
         ? `/api/leaderboard/test/${testId}`
-        : `/api/leaderboard/global`;
+        : '/api/leaderboard/global';
 
-      const res = await authFetch(url);
+      const res = await apiFetch(url);
+      if (!res.ok) {
+        throw new Error(await parseErrorMessage(res, 'Failed to load leaderboard.'));
+      }
       const entries = await res.json();
       renderLeaderboard(entries);
-    } catch (e) {
-      console.error('Error loading leaderboard:', e);
+    } catch (err) {
+      lbError.textContent = err.message;
+      lbError.style.display = 'block';
+    } finally {
+      hideSpinner();
     }
   }
 
@@ -1487,11 +1613,11 @@ document.addEventListener('DOMContentLoaded', () => {
       return `
         <tr>
           <td>${rankBadge}</td>
-          <td><strong>${e.studentName}</strong> <br><small style="color: var(--text-muted);">${e.studentUsername}</small></td>
-          <td>${e.testTitle}</td>
+          <td><strong>${escapeHtml(e.studentName)}</strong> <br><small style="color: var(--text-muted);">${escapeHtml(e.studentUsername)}</small></td>
+          <td>${escapeHtml(e.testTitle)}</td>
           <td><strong style="color: var(--primary); font-size: 14px;">${e.score}</strong> / ${e.maxMarks}</td>
           <td><strong>${e.accuracy}%</strong></td>
-          <td>${e.timeSpentFormatted}</td>
+          <td>${escapeHtml(e.timeSpentFormatted)}</td>
           <td>
             <span class="badge ${e.tabSwitchCount === 0 ? 'badge-clean' : 'badge-proctor'}">
               ${e.tabSwitchCount} switches
@@ -1499,10 +1625,10 @@ document.addEventListener('DOMContentLoaded', () => {
           </td>
           <td>
             <span class="badge ${e.integrityStatus === 'CLEAN' ? 'badge-clean' : (e.integrityStatus === 'FLAGGED' ? 'badge-warning' : 'badge-proctor')}">
-              ${e.integrityStatus}
+              ${escapeHtml(e.integrityStatus)}
             </span>
           </td>
-          <td>${e.submittedAt ? e.submittedAt.substring(0, 10) : ''}</td>
+          <td>${e.submittedAt ? escapeHtml(e.submittedAt.substring(0, 10)) : ''}</td>
         </tr>
       `;
     }).join('');
@@ -1512,9 +1638,14 @@ document.addEventListener('DOMContentLoaded', () => {
     loadLeaderboard(e.target.value);
   });
 
-  // Keyboard navigation during exam (1-4 or A-D)
+  document.getElementById('btn-export-all-excel').addEventListener('click', () => {
+    downloadFile('/api/export/excel/all', 'All-Exam-Results.xlsx');
+  });
+
+  // Keyboard shortcuts during exam (1-4 or A-D)
   document.addEventListener('keydown', (e) => {
     if (!isExamActive || !currentExamView) return;
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
     const key = e.key.toUpperCase();
     let optIdx = -1;
     if (key === '1' || key === 'A') optIdx = 0;
@@ -1540,6 +1671,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Initialize Auth state on startup
-  initAuth();
+  // Boot app
+  initApp();
 });
