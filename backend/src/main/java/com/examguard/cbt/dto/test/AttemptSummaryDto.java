@@ -10,6 +10,9 @@ public class AttemptSummaryDto {
     private String category;
     private String studentName;      // "Guest" for anonymous
     private String studentUsername;  // "guest-XXXXXXXX" for anonymous
+    private String studentEmail;
+    private long totalAwaySeconds;
+    private Integer resumeCount;
     private double totalScore;
     private double maxMarks;
     private double percentage;
@@ -46,6 +49,15 @@ public class AttemptSummaryDto {
 
     public String getStudentUsername() { return studentUsername; }
     public void setStudentUsername(String studentUsername) { this.studentUsername = studentUsername; }
+
+    public String getStudentEmail() { return studentEmail; }
+    public void setStudentEmail(String studentEmail) { this.studentEmail = studentEmail; }
+
+    public long getTotalAwaySeconds() { return totalAwaySeconds; }
+    public void setTotalAwaySeconds(long totalAwaySeconds) { this.totalAwaySeconds = totalAwaySeconds; }
+
+    public Integer getResumeCount() { return resumeCount; }
+    public void setResumeCount(Integer resumeCount) { this.resumeCount = resumeCount; }
 
     public double getTotalScore() { return totalScore; }
     public void setTotalScore(double totalScore) { this.totalScore = totalScore; }

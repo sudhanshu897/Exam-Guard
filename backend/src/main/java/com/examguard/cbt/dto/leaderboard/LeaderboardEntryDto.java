@@ -4,9 +4,7 @@ import java.time.LocalDateTime;
 
 public class LeaderboardEntryDto {
     private int rank;
-    private String attemptCode;
     private String studentName;
-    private String studentUsername;
     private String testTitle;
     private String category;
     private double score;
@@ -23,14 +21,8 @@ public class LeaderboardEntryDto {
     public int getRank() { return rank; }
     public void setRank(int rank) { this.rank = rank; }
 
-    public String getAttemptCode() { return attemptCode; }
-    public void setAttemptCode(String attemptCode) { this.attemptCode = attemptCode; }
-
     public String getStudentName() { return studentName; }
     public void setStudentName(String studentName) { this.studentName = studentName; }
-
-    public String getStudentUsername() { return studentUsername; }
-    public void setStudentUsername(String studentUsername) { this.studentUsername = studentUsername; }
 
     public String getTestTitle() { return testTitle; }
     public void setTestTitle(String testTitle) { this.testTitle = testTitle; }

@@ -42,6 +42,24 @@ public class ExamTest {
     @Column(length = 64, nullable = true)
     private String createdByGuestId;
 
+    @Column(length = 255, nullable = true)
+    private String pdfFilename;
+
+    @Column(length = 120, nullable = true)
+    private String uploaderName;
+
+    @Column(length = 180, nullable = true)
+    private String uploaderEmail;
+
+    private Boolean shuffleQuestions;
+    private Boolean ocrUsed;
+    private Boolean aiUsed;
+
+    @Column(length = 64, nullable = true)
+    private String shareLinkCode;
+
+    private Boolean shareLinkEnabled = true;
+
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @JoinColumn(name = "test_id")
     private List<ExamQuestion> questions = new ArrayList<>();
@@ -110,6 +128,30 @@ public class ExamTest {
 
     public String getCreatedByGuestId() { return createdByGuestId; }
     public void setCreatedByGuestId(String createdByGuestId) { this.createdByGuestId = createdByGuestId; }
+
+    public String getPdfFilename() { return pdfFilename; }
+    public void setPdfFilename(String pdfFilename) { this.pdfFilename = pdfFilename; }
+
+    public String getUploaderName() { return uploaderName; }
+    public void setUploaderName(String uploaderName) { this.uploaderName = uploaderName; }
+
+    public String getUploaderEmail() { return uploaderEmail; }
+    public void setUploaderEmail(String uploaderEmail) { this.uploaderEmail = uploaderEmail; }
+
+    public Boolean getShuffleQuestions() { return shuffleQuestions; }
+    public void setShuffleQuestions(Boolean shuffleQuestions) { this.shuffleQuestions = shuffleQuestions; }
+
+    public Boolean getOcrUsed() { return ocrUsed; }
+    public void setOcrUsed(Boolean ocrUsed) { this.ocrUsed = ocrUsed; }
+
+    public Boolean getAiUsed() { return aiUsed; }
+    public void setAiUsed(Boolean aiUsed) { this.aiUsed = aiUsed; }
+
+    public String getShareLinkCode() { return shareLinkCode; }
+    public void setShareLinkCode(String shareLinkCode) { this.shareLinkCode = shareLinkCode; }
+
+    public Boolean getShareLinkEnabled() { return shareLinkEnabled; }
+    public void setShareLinkEnabled(Boolean shareLinkEnabled) { this.shareLinkEnabled = shareLinkEnabled; }
 
     public List<ExamQuestion> getQuestions() { return questions; }
     public void setQuestions(List<ExamQuestion> questions) { this.questions = questions; }

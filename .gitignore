@@ -26,3 +26,14 @@ backend/src/main/resources/application-local.properties
 # Uploaded files
 uploads/
 backend/uploads/
+
+# Persistent local H2 database
+data/
+backend/data/
+
+backend/data/
+target/
+node_modules/
+.idea/
+.env
+*.log

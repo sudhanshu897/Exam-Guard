@@ -4,6 +4,7 @@ import com.examguard.cbt.security.services.UserDetailsImpl;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,8 +24,45 @@ public class JwtUtils {
     @Value("${examguard.jwt.expirationMs}")
     private long jwtExpirationMs;
 
+    private Key signingKey;
+
+    // Dev-only fallback key (64 hex chars = 32 bytes = 256-bit HS256 minimum).
+    // Override with EXAMGUARD_JWT_SECRET env var in any exposed environment.
+    private static final String DEV_FALLBACK =
+            "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970";
+
+    @PostConstruct
+    public void init() {
+        String secret = (jwtSecret == null || jwtSecret.isBlank()) ? DEV_FALLBACK : jwtSecret.trim();
+        if (jwtSecret == null || jwtSecret.isBlank()) {
+            logger.warn("EXAMGUARD_JWT_SECRET is not set — using built-in dev fallback key. " +
+                        "Set the environment variable before exposing this service.");
+        }
+        byte[] keyBytes = Decoders.BASE64.decode(secret);
+        if (keyBytes.length < 32) {
+            throw new IllegalStateException(
+                "EXAMGUARD_JWT_SECRET must decode to at least 32 bytes (256 bits).");
+        }
+        this.signingKey = Keys.hmacShaKeyFor(keyBytes);
+    }
+
     private Key key() {
-        return Keys.hmacShaKeyFor(Decoders.BASE64.decode(jwtSecret));
+        return signingKey;
+    }
+
+    public String generateAdminJwtToken(String adminUsername) {
+        return Jwts.builder()
+                .setSubject(adminUsername)
+                .claim("role", "ROLE_ADMIN")
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(System.currentTimeMillis() + jwtExpirationMs))
+                .signWith(key(), SignatureAlgorithm.HS256)
+                .compact();
+    }
+
+    public String getRoleFromJwtToken(String token) {
+        return Jwts.parserBuilder().setSigningKey(key()).build()
+                .parseClaimsJws(token).getBody().get("role", String.class);
     }
 
     public String generateJwtToken(Authentication authentication) {

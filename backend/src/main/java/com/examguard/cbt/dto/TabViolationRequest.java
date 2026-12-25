@@ -3,6 +3,7 @@ package com.examguard.cbt.dto;
 public class TabViolationRequest {
     private String type;
     private String description;
+    private Long awayDurationMillis;
 
     public TabViolationRequest() {}
 
@@ -16,4 +17,7 @@ public class TabViolationRequest {
 
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
+
+    public Long getAwayDurationMillis() { return awayDurationMillis; }
+    public void setAwayDurationMillis(Long awayDurationMillis) { this.awayDurationMillis = awayDurationMillis; }
 }

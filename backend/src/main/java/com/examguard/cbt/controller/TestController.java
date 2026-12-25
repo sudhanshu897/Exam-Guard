@@ -77,6 +77,9 @@ public class TestController {
             @RequestParam(value = "positiveMarks", required = false, defaultValue = "1.0") double positiveMarks,
             @RequestParam(value = "negativeMarks", required = false, defaultValue = "0.0") double negativeMarks,
             @RequestParam(value = "proctorMode", required = false, defaultValue = "strict") String proctorMode,
+            @RequestParam(value = "uploaderName", required = false) String uploaderName,
+            @RequestParam(value = "uploaderEmail", required = false) String uploaderEmail,
+            @RequestParam(value = "shuffleQuestions", required = false, defaultValue = "false") boolean shuffleQuestions,
             @AuthenticationPrincipal UserDetailsImpl userDetails,
             HttpServletRequest request) {
 
@@ -88,7 +91,7 @@ public class TestController {
             String guestId = GuestFilter.getGuestId(request);
             TestSummaryDto created = testService.createTestFromPdf(
                     file, title, category, durationMinutes, positiveMarks, negativeMarks, proctorMode,
-                    caller, guestId);
+                    caller, guestId, uploaderName, uploaderEmail, shuffleQuestions);
             return ResponseEntity.ok(created);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(MessageResponse.error(e.getMessage()));
@@ -133,16 +136,19 @@ public class TestController {
     // ATTEMPTS
     // =========================================================
 
-    /** Start an attempt (guest or user). */
+    /** Start an attempt (guest or user). Accepts optional { candidateName, candidateEmail } body. */
     @PostMapping("/api/tests/{testId}/start")
     public ResponseEntity<?> startTest(
             @PathVariable Long testId,
+            @RequestBody(required = false) Map<String, String> body,
             @AuthenticationPrincipal UserDetailsImpl userDetails,
             HttpServletRequest request) {
         try {
             User caller = resolveUser(userDetails);
             String guestId = GuestFilter.getGuestId(request);
-            StudentTestViewDto view = testService.startAttempt(testId, caller, guestId);
+            String candidateName = body != null ? body.get("candidateName") : null;
+            String candidateEmail = body != null ? body.get("candidateEmail") : null;
+            StudentTestViewDto view = testService.startAttempt(testId, caller, guestId, candidateName, candidateEmail);
             return ResponseEntity.ok(view);
         } catch (IllegalStateException | NoSuchElementException e) {
             return ResponseEntity.badRequest().body(MessageResponse.error(e.getMessage()));
@@ -160,10 +166,34 @@ public class TestController {
             User caller = resolveUser(userDetails);
             String guestId = GuestFilter.getGuestId(request);
             Map<String, Object> result = testService.recordTabViolation(
-                    attemptCode, req.getType(), req.getDescription(), caller, guestId);
+                    attemptCode, req.getType(), req.getDescription(), req.getAwayDurationMillis(), caller, guestId);
             return ResponseEntity.ok(result);
         } catch (org.springframework.security.access.AccessDeniedException e) {
             return ResponseEntity.status(403).body(MessageResponse.error(e.getMessage()));
+        }
+    }
+
+    /** Persist cumulative away time live during the exam (Page Visibility API). */
+    @PostMapping("/api/attempts/{attemptCode}/away")
+    public ResponseEntity<?> reportAwayTime(
+            @PathVariable String attemptCode,
+            @RequestBody Map<String, Object> body,
+            @AuthenticationPrincipal UserDetailsImpl userDetails,
+            HttpServletRequest request) {
+        try {
+            User caller = resolveUser(userDetails);
+            String guestId = GuestFilter.getGuestId(request);
+            long awayMs = 0L;
+            if (body != null && body.get("awayDurationMillis") instanceof Number n) {
+                awayMs = n.longValue();
+            }
+            return ResponseEntity.ok(testService.recordAwayTime(attemptCode, awayMs, caller, guestId));
+        } catch (org.springframework.security.access.AccessDeniedException e) {
+            return ResponseEntity.status(403).body(MessageResponse.error(e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(MessageResponse.error(e.getMessage()));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
         }
     }
 
@@ -181,6 +211,8 @@ public class TestController {
             return ResponseEntity.ok(resp);
         } catch (org.springframework.security.access.AccessDeniedException e) {
             return ResponseEntity.status(403).body(MessageResponse.error(e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(MessageResponse.error(e.getMessage()));
         } catch (NoSuchElementException e) {
             return ResponseEntity.notFound().build();
         }
@@ -199,6 +231,8 @@ public class TestController {
             return ResponseEntity.ok(resp);
         } catch (org.springframework.security.access.AccessDeniedException e) {
             return ResponseEntity.status(403).body(MessageResponse.error(e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(MessageResponse.error(e.getMessage()));
         } catch (NoSuchElementException e) {
             return ResponseEntity.notFound().build();
         }
@@ -222,63 +256,104 @@ public class TestController {
     }
 
     // =========================================================
-    // LEGACY ROUTES — kept so existing app.js calls still work
+    // QUESTION EDITOR (owner only)
     // =========================================================
 
-    /** Legacy: /api/admin/tests  → all tests */
-    @GetMapping("/api/admin/tests")
-    public ResponseEntity<List<TestSummaryDto>> legacyAdminTests() { return getAllTests(); }
-
-    /** Legacy: /api/admin/tests/upload */
-    @PostMapping("/api/admin/tests/upload")
-    public ResponseEntity<?> legacyAdminUpload(
-            @RequestParam("file") MultipartFile file,
-            @RequestParam(value = "title", required = false) String title,
-            @RequestParam(value = "category", required = false, defaultValue = "General") String category,
-            @RequestParam(value = "durationMinutes", required = false, defaultValue = "15") int durationMinutes,
-            @RequestParam(value = "positiveMarks", required = false, defaultValue = "1.0") double positiveMarks,
-            @RequestParam(value = "negativeMarks", required = false, defaultValue = "0.0") double negativeMarks,
-            @RequestParam(value = "proctorMode", required = false, defaultValue = "strict") String proctorMode,
+    /** Get all questions with correct answers for the editor — owner only. */
+    @GetMapping("/api/tests/{testId}/questions")
+    public ResponseEntity<?> getQuestionsForEditor(
+            @PathVariable Long testId,
             @AuthenticationPrincipal UserDetailsImpl userDetails,
             HttpServletRequest request) {
-        return uploadTestPdf(file, title, category, durationMinutes, positiveMarks, negativeMarks,
-                proctorMode, userDetails, request);
+        try {
+            User caller = resolveUser(userDetails);
+            String guestId = GuestFilter.getGuestId(request);
+            return ResponseEntity.ok(testService.getQuestionsForEditor(testId, caller, guestId));
+        } catch (org.springframework.security.access.AccessDeniedException e) {
+            return ResponseEntity.status(403).body(MessageResponse.error(e.getMessage()));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        }
     }
 
-    /** Legacy: /api/admin/tests/{id}/toggle */
-    @PutMapping("/api/admin/tests/{testId}/toggle")
-    public ResponseEntity<?> legacyToggle(@PathVariable Long testId,
-                                           @AuthenticationPrincipal UserDetailsImpl ud,
-                                           HttpServletRequest req) {
-        return toggleTest(testId, ud, req);
+    /** Replace all questions (edit/add/delete) — owner only. */
+    @PutMapping("/api/tests/{testId}/questions")
+    public ResponseEntity<?> saveQuestionsFromEditor(
+            @PathVariable Long testId,
+            @RequestBody List<com.examguard.cbt.dto.test.QuestionEditorItem> items,
+            @AuthenticationPrincipal UserDetailsImpl userDetails,
+            HttpServletRequest request) {
+        try {
+            User caller = resolveUser(userDetails);
+            String guestId = GuestFilter.getGuestId(request);
+            return ResponseEntity.ok(testService.saveQuestionsFromEditor(testId, items, caller, guestId));
+        } catch (org.springframework.security.access.AccessDeniedException e) {
+            return ResponseEntity.status(403).body(MessageResponse.error(e.getMessage()));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        }
     }
 
-    /** Legacy: /api/admin/tests/{id} DELETE */
-    @DeleteMapping("/api/admin/tests/{testId}")
-    public ResponseEntity<?> legacyDelete(@PathVariable Long testId,
-                                           @AuthenticationPrincipal UserDetailsImpl ud,
-                                           HttpServletRequest req) {
-        return deleteTest(testId, ud, req);
+    /**
+     * Apply an answer key to a test — owner only.
+     * Accepts JSON body: { "text": "1-B, 2-A, ..." }
+     * OR multipart field "file" (plain text file) OR JSON map { "key": { "1": 1, "2": 0, ... } }
+     */
+    @PostMapping(value = "/api/tests/{testId}/answer-key", consumes = {
+            org.springframework.http.MediaType.APPLICATION_JSON_VALUE,
+            org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE
+    })
+    public ResponseEntity<?> applyAnswerKey(
+            @PathVariable Long testId,
+            @RequestBody(required = false) Map<String, Object> body,
+            @RequestParam(value = "file", required = false) org.springframework.web.multipart.MultipartFile file,
+            @AuthenticationPrincipal UserDetailsImpl userDetails,
+            HttpServletRequest request) {
+        try {
+            User caller = resolveUser(userDetails);
+            String guestId = GuestFilter.getGuestId(request);
+
+            Map<Integer, Integer> keyMap;
+
+            if (file != null && !file.isEmpty()) {
+                // TXT file upload: parse content
+                String text = new String(file.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                keyMap = TestService.parseAnswerKeyText(text);
+            } else if (body != null && body.containsKey("key")) {
+                // JSON map: { "key": { "1": 1, "2": 0 } }
+                @SuppressWarnings("unchecked")
+                Map<String, Number> raw = (Map<String, Number>) body.get("key");
+                keyMap = new java.util.LinkedHashMap<>();
+                raw.forEach((k, v) -> {
+                    try { keyMap.put(Integer.parseInt(k), v.intValue()); } catch (NumberFormatException ignored) {}
+                });
+            } else if (body != null && body.containsKey("text")) {
+                String text = String.valueOf(body.get("text"));
+                keyMap = TestService.parseAnswerKeyText(text);
+            } else {
+                return ResponseEntity.badRequest()
+                        .body(MessageResponse.error("Provide 'text', 'key' JSON map, or upload a TXT file."));
+            }
+
+            if (keyMap.isEmpty()) {
+                return ResponseEntity.badRequest()
+                        .body(MessageResponse.error("No valid answer-key entries found. Expected format: 1-B, 2-A, 3-C"));
+            }
+
+            return ResponseEntity.ok(testService.applyAnswerKey(testId, keyMap, caller, guestId));
+        } catch (org.springframework.security.access.AccessDeniedException e) {
+            return ResponseEntity.status(403).body(MessageResponse.error(e.getMessage()));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.notFound().build();
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body(MessageResponse.error("Failed to apply answer key: " + e.getMessage()));
+        }
     }
 
-    /** Legacy: /api/admin/attempts */
-    @GetMapping("/api/admin/attempts")
-    public ResponseEntity<List<AttemptSummaryDto>> legacyAdminAttempts(
-            @RequestParam(value = "testId", required = false) Long testId) {
-        return getAllAttempts(testId);
-    }
-
-    /** Legacy: /api/admin/attempts/{code} */
-    @GetMapping("/api/admin/attempts/{attemptCode}")
-    public ResponseEntity<?> legacyAdminAttemptDetail(@PathVariable String attemptCode,
-                                                       @AuthenticationPrincipal UserDetailsImpl ud,
-                                                       HttpServletRequest req) {
-        return getAttemptResult(attemptCode, ud, req);
-    }
-
-    /** Legacy: /api/admin/stats */
-    @GetMapping("/api/admin/stats")
-    public ResponseEntity<Map<String, Object>> legacyAdminStats() { return getStats(); }
+    // =========================================================
+    // LEGACY STUDENT ROUTES — kept for backward compatibility
+    // (All /api/admin/** routes now live exclusively in AdminController with ROLE_ADMIN security.)
+    // =========================================================
 
     /** Legacy: /api/student/tests */
     @GetMapping("/api/student/tests")
@@ -289,7 +364,7 @@ public class TestController {
     public ResponseEntity<?> legacyStudentStart(@PathVariable Long testId,
                                                  @AuthenticationPrincipal UserDetailsImpl ud,
                                                  HttpServletRequest req) {
-        return startTest(testId, ud, req);
+        return startTest(testId, null, ud, req);
     }
 
     /** Legacy: /api/student/attempts/{code}/violation */

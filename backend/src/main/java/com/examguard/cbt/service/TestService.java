@@ -44,6 +44,15 @@ public class TestService {
     public TestSummaryDto createTestFromPdf(MultipartFile file, String title, String category,
                                             int durationMinutes, double posMarks, double negMarks,
                                             String proctorMode, User owner, String guestId) throws IOException {
+        return createTestFromPdf(file, title, category, durationMinutes, posMarks, negMarks,
+                proctorMode, owner, guestId, null, null, null);
+    }
+
+    @Transactional
+    public TestSummaryDto createTestFromPdf(MultipartFile file, String title, String category,
+                                            int durationMinutes, double posMarks, double negMarks,
+                                            String proctorMode, User owner, String guestId,
+                                            String uploaderName, String uploaderEmail, Boolean shuffleQuestions) throws IOException {
         String extractedText = pdfParserService.extractTextFromPdf(file);
         List<Question> rawQuestions = pdfParserService.parseMcqs(extractedText);
 
@@ -53,15 +62,14 @@ public class TestService {
 
         List<ExamQuestion> questions = pdfParserService.convertToExamQuestions(rawQuestions);
 
+        String origName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "document.pdf";
         String testTitle = (title != null && !title.trim().isEmpty())
                 ? title.trim()
-                : (file.getOriginalFilename() != null
-                        ? file.getOriginalFilename().replaceFirst("[.][^.]+$", "")
-                        : "PDF Assessment");
+                : origName.replaceFirst("[.][^.]+$", "");
 
         ExamTest test = new ExamTest(
                 testTitle,
-                "Extracted from PDF: " + (file.getOriginalFilename() != null ? file.getOriginalFilename() : "document"),
+                "Extracted from PDF: " + origName,
                 category != null && !category.trim().isEmpty() ? category.trim() : "General",
                 durationMinutes > 0 ? durationMinutes : 15,
                 posMarks > 0 ? posMarks : 1.0,
@@ -70,8 +78,21 @@ public class TestService {
                 owner,
                 owner == null ? guestId : null
         );
+        test.setPdfFilename(origName);
+        test.setUploaderName(cleanOptional(uploaderName, owner != null ? owner.getFullName() : null));
+        test.setUploaderEmail(cleanOptional(uploaderEmail, owner != null ? owner.getEmail() : null));
+        test.setShuffleQuestions(shuffleQuestions != null ? shuffleQuestions : Boolean.FALSE);
+        test.setOcrUsed(Boolean.FALSE);
+        test.setAiUsed(Boolean.FALSE);
+        test.setShareLinkCode(UUID.randomUUID().toString().replace("-", "").substring(0, 12));
+        test.setShareLinkEnabled(Boolean.TRUE);
         test.setQuestions(questions);
         return mapToTestSummary(testRepository.save(test));
+    }
+
+    private String cleanOptional(String val, String fallback) {
+        if (val != null && !val.trim().isEmpty()) return val.trim();
+        return fallback;
     }
 
     @Transactional
@@ -158,8 +179,24 @@ public class TestService {
 
     @Transactional
     public StudentTestViewDto startAttempt(Long testId, User student, String guestId) {
+        return startAttempt(testId, student, guestId, null, null);
+    }
+
+    @Transactional
+    public StudentTestViewDto startAttempt(Long testId, User student, String guestId,
+                                           String candidateName, String candidateEmail) {
         ExamTest test = getTestByIdOrThrow(testId);
         if (!test.isActive()) throw new IllegalStateException("This exam is currently not active.");
+        if (test.getQuestions() == null || test.getQuestions().isEmpty()) {
+            throw new IllegalStateException("This exam has no questions.");
+        }
+        boolean hasUnansweredKey = test.getQuestions().stream()
+                .anyMatch(q -> q.getCorrectAnswer() < 0
+                        || q.getOptions() == null
+                        || q.getCorrectAnswer() >= q.getOptions().size());
+        if (hasUnansweredKey) {
+            throw new IllegalStateException("All questions must have a correct answer set in the editor before starting this test.");
+        }
 
         ExamAttempt attempt = new ExamAttempt();
         attempt.setAttemptCode(UUID.randomUUID().toString());
@@ -169,10 +206,13 @@ public class TestService {
         } else {
             attempt.setGuestId(guestId);
         }
+        attempt.setCandidateName(cleanOptional(candidateName, student != null ? student.getFullName() : null));
+        attempt.setCandidateEmail(cleanOptional(candidateEmail, student != null ? student.getEmail() : null));
         attempt.setTotalQuestions(test.getQuestions().size());
         attempt.setMaxMarks(test.getQuestions().size() * test.getPositiveMarks());
         attempt.setStatus("IN_PROGRESS");
         attempt.setStartedAt(LocalDateTime.now());
+        attempt.setResumeCount(0);
         attemptRepository.save(attempt);
 
         StudentTestViewDto view = new StudentTestViewDto();
@@ -184,6 +224,7 @@ public class TestService {
         view.setPositiveMarks(test.getPositiveMarks());
         view.setNegativeMarks(test.getNegativeMarks());
         view.setProctorMode(test.getProctorMode());
+        view.setRemainingSeconds(test.getDurationMinutes() * 60L);
         view.setQuestions(test.getQuestions().stream()
                 .map(q -> new StudentTestViewDto.StudentQuestionItem(
                         q.getId(), q.getQuestionNumber(), q.getQuestion(), q.getTopic(), q.getOptions()))
@@ -194,6 +235,12 @@ public class TestService {
     @Transactional
     public Map<String, Object> recordTabViolation(String attemptCode, String type, String description,
                                                    User caller, String guestId) {
+        return recordTabViolation(attemptCode, type, description, null, caller, guestId);
+    }
+
+    @Transactional
+    public Map<String, Object> recordTabViolation(String attemptCode, String type, String description,
+                                                   Long awayDurationMillis, User caller, String guestId) {
         ExamAttempt attempt = getAttemptOrThrow(attemptCode);
         assertAttemptOwns(attempt, caller, guestId);
 
@@ -202,7 +249,13 @@ public class TestService {
             response.put("error", "Exam is not in progress.");
             response.put("autoSubmitted", attempt.isAutoSubmitted());
             response.put("tabSwitchCount", attempt.getTabSwitchCount());
+            response.put("totalAwayMillis", attempt.getTotalAwayMillis());
             return response;
+        }
+
+        long awayMs = (awayDurationMillis != null && awayDurationMillis > 0) ? awayDurationMillis : 0L;
+        if (awayMs > 0) {
+            attempt.setTotalAwayMillis(attempt.getTotalAwayMillis() + awayMs);
         }
 
         attempt.setTabSwitchCount(attempt.getTabSwitchCount() + 1);
@@ -213,25 +266,40 @@ public class TestService {
                 timestamp,
                 description != null ? description : "Candidate changed tab or lost focus"
         );
+        record.setAwayDurationMillis(awayMs);
+        record.setRecordedAt(LocalDateTime.now());
         attempt.getViolations().add(record);
-
-        boolean autoSubmit = false;
-        String proctorMode = attempt.getTest().getProctorMode();
-        if ("strict".equalsIgnoreCase(proctorMode) || attempt.getTabSwitchCount() > 1) {
-            attempt.setStatus("AUTO_SUBMITTED_VIOLATION");
-            attempt.setAutoSubmitted(true);
-            attempt.setSubmitReason("Auto-submitted: Tab switch violation");
-            attempt.setIntegrityStatus("DISQUALIFIED");
-            autoSubmit = true;
-        } else {
-            attempt.setIntegrityStatus("FLAGGED");
-        }
+        attempt.setIntegrityStatus("FLAGGED");
 
         attemptRepository.save(attempt);
         response.put("tabSwitchCount", attempt.getTabSwitchCount());
-        response.put("autoSubmitted", autoSubmit);
+        response.put("totalAwayMillis", attempt.getTotalAwayMillis());
+        response.put("autoSubmitted", false);
+        response.put("warning", true);
         response.put("violation", record);
         return response;
+    }
+
+    /** Persists cumulative away duration (Page Visibility API) live during the exam without adding a duplicate switch. */
+    @Transactional
+    public Map<String, Object> recordAwayTime(String attemptCode, long awayDurationMillis,
+                                              User caller, String guestId) {
+        ExamAttempt attempt = getAttemptOrThrow(attemptCode);
+        assertAttemptOwns(attempt, caller, guestId);
+
+        if (awayDurationMillis > 0 && awayDurationMillis < 24 * 60 * 60 * 1000L) {
+            attempt.setTotalAwayMillis(attempt.getTotalAwayMillis() + awayDurationMillis);
+            List<ViolationRecord> violations = attempt.getViolations();
+            if (!violations.isEmpty()) {
+                ViolationRecord latest = violations.get(violations.size() - 1);
+                latest.setAwayDurationMillis(latest.getAwayDurationMillis() + awayDurationMillis);
+            }
+            attemptRepository.save(attempt);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("totalAwayMillis", attempt.getTotalAwayMillis());
+        out.put("tabSwitchCount", attempt.getTabSwitchCount());
+        return out;
     }
 
     @Transactional
@@ -240,18 +308,43 @@ public class TestService {
         ExamAttempt attempt = getAttemptOrThrow(attemptCode);
         assertAttemptOwns(attempt, caller, guestId);
 
-        ExamTest test = attempt.getTest();
-        attempt.setSubmittedAt(LocalDateTime.now());
-        attempt.setTimeSpentSeconds(req.getTimeSpentSeconds() > 0 ? req.getTimeSpentSeconds() : 0);
-
-        if (!"AUTO_SUBMITTED_VIOLATION".equals(attempt.getStatus())) {
-            attempt.setStatus("COMPLETED");
-            attempt.setSubmitReason(req.getReason() != null ? req.getReason() : "MANUAL");
-            attempt.setAutoSubmitted("TAB_SWITCH".equalsIgnoreCase(req.getReason())
-                    || "TIMEOUT".equalsIgnoreCase(req.getReason()));
+        if (!"IN_PROGRESS".equals(attempt.getStatus())) {
+            throw new IllegalStateException("This attempt has already been submitted.");
         }
 
-        Map<Long, Integer> answers = req.getAnswers() != null ? req.getAnswers() : new HashMap<>();
+        ExamTest test = attempt.getTest();
+        LocalDateTime now = LocalDateTime.now();
+        attempt.setSubmittedAt(now);
+
+        long maxAllowedSeconds = Math.max(60L, test.getDurationMinutes() * 60L);
+        long graceSeconds = 15L;
+        boolean timedOut = false;
+        // Server-calculated time taken (do not trust client-supplied duration)
+        if (attempt.getStartedAt() != null) {
+            long serverSeconds = Math.max(0L, java.time.Duration.between(attempt.getStartedAt(), now).getSeconds());
+            if (serverSeconds > maxAllowedSeconds + graceSeconds) {
+                timedOut = true;
+                attempt.setTimeSpentSeconds(maxAllowedSeconds);
+            } else {
+                attempt.setTimeSpentSeconds(Math.min(serverSeconds, maxAllowedSeconds));
+            }
+        } else {
+            attempt.setTimeSpentSeconds(0L);
+        }
+
+        String requestedReason = req != null && req.getReason() != null ? req.getReason() : "MANUAL";
+        if (timedOut) {
+            attempt.setStatus("COMPLETED");
+            attempt.setSubmitReason("TIMEOUT");
+            attempt.setAutoSubmitted(true);
+        } else {
+            attempt.setStatus("COMPLETED");
+            attempt.setSubmitReason(requestedReason);
+            attempt.setAutoSubmitted("TIMEOUT".equalsIgnoreCase(requestedReason)
+                    || "time_expired".equalsIgnoreCase(requestedReason));
+        }
+
+        Map<Long, Integer> answers = (req != null && req.getAnswers() != null) ? req.getAnswers() : new HashMap<>();
         try { attempt.setAnswersJson(objectMapper.writeValueAsString(answers)); }
         catch (Exception e) { attempt.setAnswersJson("{}"); }
 
@@ -374,6 +467,9 @@ public class TestService {
         dto.setCategory(a.getTest().getCategory());
         dto.setStudentName(a.getOwnerName());
         dto.setStudentUsername(a.getOwnerUsername());
+        dto.setStudentEmail(a.getOwnerEmail());
+        dto.setTotalAwaySeconds(Math.round(a.getTotalAwayMillis() / 1000.0));
+        dto.setResumeCount(a.getResumeCount());
         dto.setTotalScore(a.getTotalScore());
         dto.setMaxMarks(a.getMaxMarks());
         dto.setPercentage(a.getPercentage());
@@ -402,8 +498,20 @@ public class TestService {
         dto.setNegativeMarks(t.getNegativeMarks());
         dto.setProctorMode(t.getProctorMode());
         dto.setQuestionCount(t.getQuestions() != null ? t.getQuestions().size() : 0);
+        int unansweredKeys = t.getQuestions() == null ? 0 : (int) t.getQuestions().stream()
+                .filter(q -> q.getCorrectAnswer() < 0 || q.getOptions() == null || q.getCorrectAnswer() >= q.getOptions().size())
+                .count();
+        dto.setUnansweredKeyCount(unansweredKeys);
         dto.setAttemptCount(attemptRepository.countByTest(t));
-        dto.setCreatedByName(t.getCreatedBy() != null ? t.getCreatedBy().getFullName() : "Guest");
+        dto.setCreatedByName(t.getUploaderName() != null ? t.getUploaderName()
+                : (t.getCreatedBy() != null ? t.getCreatedBy().getFullName() : "Guest"));
+        dto.setPdfFilename(t.getPdfFilename());
+        dto.setUploaderName(t.getUploaderName());
+        dto.setUploaderEmail(t.getUploaderEmail());
+        dto.setShuffleQuestions(t.getShuffleQuestions());
+        dto.setOcrUsed(t.getOcrUsed());
+        dto.setAiUsed(t.getAiUsed());
+        dto.setShareLinkEnabled(t.getShareLinkEnabled());
         dto.setCreatedAt(t.getCreatedAt());
         dto.setActive(t.isActive());
         return dto;
@@ -438,6 +546,111 @@ public class TestService {
         }
         resp.setQuestionReviews(reviews);
         return resp;
+    }
+
+    // =========================================================
+    // QUESTION EDITOR (owner-only)
+    // =========================================================
+
+    /** Returns questions WITH correctAnswer for the owner to review and edit. */
+    public List<QuestionEditorItem> getQuestionsForEditor(Long testId, User caller, String guestId) {
+        ExamTest test = getTestByIdOrThrow(testId);
+        assertOwns(test, caller, guestId);
+        return test.getQuestions().stream().map(q -> {
+            QuestionEditorItem item = new QuestionEditorItem();
+            item.setId(q.getId());
+            item.setQuestionNumber(q.getQuestionNumber());
+            item.setQuestion(q.getQuestion());
+            item.setTopic(q.getTopic());
+            item.setOptions(q.getOptions());
+            item.setCorrectAnswer(q.getCorrectAnswer());
+            item.setExplanation(q.getExplanation());
+            return item;
+        }).collect(Collectors.toList());
+    }
+
+    /**
+     * Bulk-replace all questions of a test (owner only).
+     * correctAnswer == -1 means "not yet set".
+     */
+    @Transactional
+    public TestSummaryDto saveQuestionsFromEditor(Long testId,
+                                                   List<QuestionEditorItem> items,
+                                                   User caller, String guestId) {
+        ExamTest test = getTestByIdOrThrow(testId);
+        assertOwns(test, caller, guestId);
+
+        List<ExamQuestion> updated = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            QuestionEditorItem item = items.get(i);
+            ExamQuestion q = new ExamQuestion();
+            q.setQuestionNumber(i + 1);
+            q.setQuestion(item.getQuestion() != null ? item.getQuestion().trim() : "Question " + (i+1));
+            q.setTopic(item.getTopic() != null && !item.getTopic().isBlank() ? item.getTopic().trim() : "General");
+            q.setOptions(item.getOptions() != null ? item.getOptions() : new ArrayList<>());
+            q.setCorrectAnswer(item.getCorrectAnswer());
+            q.setExplanation(item.getExplanation() != null ? item.getExplanation() : "");
+            updated.add(q);
+        }
+        test.getQuestions().clear();
+        test.getQuestions().addAll(updated);
+        return mapToTestSummary(testRepository.save(test));
+    }
+
+    /**
+     * Apply an answer key supplied as a 1-indexed map  { questionNumber → 0-based option index }.
+     * Questions not present in the map keep their existing answer (or -1).
+     * Returns the updated TestSummaryDto (with the new unansweredKeyCount).
+     */
+    @Transactional
+    public TestSummaryDto applyAnswerKey(Long testId,
+                                          Map<Integer, Integer> key,
+                                          User caller, String guestId) {
+        ExamTest test = getTestByIdOrThrow(testId);
+        assertOwns(test, caller, guestId);
+
+        for (ExamQuestion q : test.getQuestions()) {
+            Integer answer = key.get(q.getQuestionNumber());
+            if (answer != null && answer >= 0 && q.getOptions() != null && answer < q.getOptions().size()) {
+                q.setCorrectAnswer(answer);
+            }
+        }
+        return mapToTestSummary(testRepository.save(test));
+    }
+
+    /**
+     * Parse "1-B, 2-D, 3-A ..." text and return a 1-indexed answer map.
+     * Accepts separators: comma, newline, semicolon.
+     * Accepts letter (A/B/C/D) or 1-based digit (1/2/3/4).
+     */
+    public static Map<Integer, Integer> parseAnswerKeyText(String text) {
+        Map<Integer, Integer> map = new LinkedHashMap<>();
+        if (text == null || text.isBlank()) return map;
+        // split on comma, newline, semicolon
+        String[] tokens = text.split("[,\n;]+");
+        for (String token : tokens) {
+            token = token.trim();
+            if (token.isBlank()) continue;
+            // pattern: <number> (separator) <A-D or 1-4>
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("(\\d+)\\s*[-:\\s\\.)]\\s*([A-Ea-e1-5])")
+                    .matcher(token);
+            if (m.find()) {
+                int qNum = Integer.parseInt(m.group(1));
+                String ans = m.group(2).toUpperCase();
+                int idx;
+                switch (ans) {
+                    case "A": case "1": idx = 0; break;
+                    case "B": case "2": idx = 1; break;
+                    case "C": case "3": idx = 2; break;
+                    case "D": case "4": idx = 3; break;
+                    case "E": case "5": idx = 4; break;
+                    default: idx = 0;
+                }
+                map.put(qNum, idx);
+            }
+        }
+        return map;
     }
 
     // =========================================================

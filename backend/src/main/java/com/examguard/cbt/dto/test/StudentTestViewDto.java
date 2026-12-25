@@ -12,6 +12,7 @@ public class StudentTestViewDto {
     private double positiveMarks;
     private double negativeMarks;
     private String proctorMode;
+    private long remainingSeconds;
     private List<StudentQuestionItem> questions = new ArrayList<>();
 
     public static class StudentQuestionItem {
@@ -72,6 +73,9 @@ public class StudentTestViewDto {
 
     public String getProctorMode() { return proctorMode; }
     public void setProctorMode(String proctorMode) { this.proctorMode = proctorMode; }
+
+    public long getRemainingSeconds() { return remainingSeconds; }
+    public void setRemainingSeconds(long remainingSeconds) { this.remainingSeconds = remainingSeconds; }
 
     public List<StudentQuestionItem> getQuestions() { return questions; }
     public void setQuestions(List<StudentQuestionItem> questions) { this.questions = questions; }

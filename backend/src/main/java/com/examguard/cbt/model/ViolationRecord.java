@@ -21,6 +21,10 @@ public class ViolationRecord {
     @Column(length = 500)
     private String description;
 
+    private long awayDurationMillis = 0L;
+
+    private java.time.LocalDateTime recordedAt = java.time.LocalDateTime.now();
+
     public ViolationRecord() {}
 
     public ViolationRecord(int violationNumber, String type, String timestamp, String description) {
@@ -44,4 +48,10 @@ public class ViolationRecord {
 
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
+
+    public long getAwayDurationMillis() { return awayDurationMillis; }
+    public void setAwayDurationMillis(long awayDurationMillis) { this.awayDurationMillis = awayDurationMillis; }
+
+    public java.time.LocalDateTime getRecordedAt() { return recordedAt; }
+    public void setRecordedAt(java.time.LocalDateTime recordedAt) { this.recordedAt = recordedAt; }
 }

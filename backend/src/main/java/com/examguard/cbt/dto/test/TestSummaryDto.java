@@ -12,8 +12,16 @@ public class TestSummaryDto {
     private double negativeMarks;
     private String proctorMode;
     private int questionCount;
+    private int unansweredKeyCount;
     private long attemptCount;
     private String createdByName;
+    private String pdfFilename;
+    private String uploaderName;
+    private String uploaderEmail;
+    private Boolean shuffleQuestions;
+    private Boolean ocrUsed;
+    private Boolean aiUsed;
+    private Boolean shareLinkEnabled;
     private LocalDateTime createdAt;
     private boolean active;
 
@@ -46,11 +54,35 @@ public class TestSummaryDto {
     public int getQuestionCount() { return questionCount; }
     public void setQuestionCount(int questionCount) { this.questionCount = questionCount; }
 
+    public int getUnansweredKeyCount() { return unansweredKeyCount; }
+    public void setUnansweredKeyCount(int unansweredKeyCount) { this.unansweredKeyCount = unansweredKeyCount; }
+
     public long getAttemptCount() { return attemptCount; }
     public void setAttemptCount(long attemptCount) { this.attemptCount = attemptCount; }
 
     public String getCreatedByName() { return createdByName; }
     public void setCreatedByName(String createdByName) { this.createdByName = createdByName; }
+
+    public String getPdfFilename() { return pdfFilename; }
+    public void setPdfFilename(String pdfFilename) { this.pdfFilename = pdfFilename; }
+
+    public String getUploaderName() { return uploaderName; }
+    public void setUploaderName(String uploaderName) { this.uploaderName = uploaderName; }
+
+    public String getUploaderEmail() { return uploaderEmail; }
+    public void setUploaderEmail(String uploaderEmail) { this.uploaderEmail = uploaderEmail; }
+
+    public Boolean getShuffleQuestions() { return shuffleQuestions; }
+    public void setShuffleQuestions(Boolean shuffleQuestions) { this.shuffleQuestions = shuffleQuestions; }
+
+    public Boolean getOcrUsed() { return ocrUsed; }
+    public void setOcrUsed(Boolean ocrUsed) { this.ocrUsed = ocrUsed; }
+
+    public Boolean getAiUsed() { return aiUsed; }
+    public void setAiUsed(Boolean aiUsed) { this.aiUsed = aiUsed; }
+
+    public Boolean getShareLinkEnabled() { return shareLinkEnabled; }
+    public void setShareLinkEnabled(Boolean shareLinkEnabled) { this.shareLinkEnabled = shareLinkEnabled; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

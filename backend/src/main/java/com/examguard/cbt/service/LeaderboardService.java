@@ -48,9 +48,7 @@ public class LeaderboardService {
         for (ExamAttempt a : attempts) {
             LeaderboardEntryDto dto = new LeaderboardEntryDto();
             dto.setRank(rank++);
-            dto.setAttemptCode(a.getAttemptCode());
             dto.setStudentName(a.getOwnerName());
-            dto.setStudentUsername(a.getOwnerUsername());
             dto.setTestTitle(a.getTest().getTitle());
             dto.setCategory(a.getTest().getCategory());
             dto.setScore(a.getTotalScore());

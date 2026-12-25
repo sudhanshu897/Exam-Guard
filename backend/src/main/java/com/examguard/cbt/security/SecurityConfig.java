@@ -103,14 +103,25 @@ public class SecurityConfig {
                                  "/config.js", "/favicon.ico", "/*.png", "/*.jpg", "/*.svg").permitAll()
                 // Auth endpoints — open
                 .requestMatchers("/api/auth/**").permitAll()
-                // All exam/test/leaderboard/export endpoints — open (guest or user)
+                // Admin login — open; all other /api/admin/** require ROLE_ADMIN
+                .requestMatchers(HttpMethod.POST, "/api/admin/login").permitAll()
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                // Open data / bulk export endpoints restricted to ADMIN
+                .requestMatchers("/api/tests/all").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/attempts").hasRole("ADMIN")
+                .requestMatchers("/api/export/excel/all").hasRole("ADMIN")
+                // Legacy in-memory exam endpoints disabled
+                .requestMatchers("/api/exam/**").denyAll()
+                // Public/guest-owned exam, test, leaderboard, and individual export endpoints
                 .requestMatchers("/api/tests/**").permitAll()
                 .requestMatchers("/api/attempts/**").permitAll()
                 .requestMatchers("/api/leaderboard/**").permitAll()
                 .requestMatchers("/api/export/**").permitAll()
-                // History (requires login)
-                .requestMatchers("/api/history/**").authenticated()
-                // Everything else requires at minimum a valid request
+                // History (guest_id or logged-in user, ownership enforced in service)
+                .requestMatchers("/api/history/**").permitAll()
+                // Any other /api/** route requires authentication by default
+                .requestMatchers("/api/**").authenticated()
+                // Non-API routes (SPA / static)
                 .anyRequest().permitAll()
             )
             .headers(h -> h.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin));

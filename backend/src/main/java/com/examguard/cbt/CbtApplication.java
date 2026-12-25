@@ -9,3 +9,4 @@ public class CbtApplication {
         SpringApplication.run(CbtApplication.class, args);
     }
 }
+

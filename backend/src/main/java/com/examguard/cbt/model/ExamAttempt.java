@@ -29,6 +29,19 @@ public class ExamAttempt {
     @Column(length = 64, nullable = true)
     private String guestId;
 
+    /** Unverified candidate name & email captured before starting the exam. */
+    @Column(length = 120, nullable = true)
+    private String candidateName;
+
+    @Column(length = 180, nullable = true)
+    private String candidateEmail;
+
+    /** Cumulative milliseconds spent away from the exam tab (Page Visibility API). */
+    private long totalAwayMillis = 0L;
+
+    /** Number of times the candidate resumed/reloaded an in-progress attempt. */
+    private Integer resumeCount = 0;
+
     private double totalScore = 0.0;
     private double maxMarks = 0.0;
     private double percentage = 0.0;
@@ -81,13 +94,21 @@ public class ExamAttempt {
         return false;
     }
 
-    /** Display name: falls back to "Guest" when no account is linked. */
+    /** Display name: prefers student fullName, then captured candidateName, then "Guest". */
     public String getOwnerName() {
-        return (student != null) ? student.getFullName() : "Guest";
+        if (student != null) return student.getFullName();
+        if (candidateName != null && !candidateName.isBlank()) return candidateName;
+        return "Guest";
+    }
+
+    public String getOwnerEmail() {
+        if (student != null && student.getEmail() != null) return student.getEmail();
+        if (candidateEmail != null && !candidateEmail.isBlank()) return candidateEmail;
+        return null;
     }
 
     public String getOwnerUsername() {
-        return (student != null) ? student.getUsername() : ("guest-" + (guestId != null ? guestId.substring(0, 8) : "unknown"));
+        return (student != null) ? student.getUsername() : ("guest-" + (guestId != null && guestId.length() >= 8 ? guestId.substring(0, 8) : (guestId != null ? guestId : "unknown")));
     }
 
     public Long getId() { return id; }
@@ -104,6 +125,18 @@ public class ExamAttempt {
 
     public String getGuestId() { return guestId; }
     public void setGuestId(String guestId) { this.guestId = guestId; }
+
+    public String getCandidateName() { return candidateName; }
+    public void setCandidateName(String candidateName) { this.candidateName = candidateName; }
+
+    public String getCandidateEmail() { return candidateEmail; }
+    public void setCandidateEmail(String candidateEmail) { this.candidateEmail = candidateEmail; }
+
+    public long getTotalAwayMillis() { return totalAwayMillis; }
+    public void setTotalAwayMillis(long totalAwayMillis) { this.totalAwayMillis = totalAwayMillis; }
+
+    public Integer getResumeCount() { return resumeCount; }
+    public void setResumeCount(Integer resumeCount) { this.resumeCount = resumeCount; }
 
     public double getTotalScore() { return totalScore; }
     public void setTotalScore(double totalScore) { this.totalScore = totalScore; }

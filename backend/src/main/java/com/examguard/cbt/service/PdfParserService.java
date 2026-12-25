@@ -183,7 +183,7 @@ public class PdfParserService {
         }
 
         if (correctAnswer < 0 || correctAnswer >= options.size()) {
-            correctAnswer = 0;
+            correctAnswer = -1;
         }
 
         return new Question(qNum, questionTitle.isEmpty() ? "Question " + qNum : questionTitle, options, correctAnswer, explanation);
@@ -236,7 +236,7 @@ public class PdfParserService {
                     opts.add(lines[i].replaceAll("^[A-Za-z0-9][\\.\\)\\-]?\\s*", ""));
                 }
                 if (opts.size() >= 2) {
-                    questions.add(new Question(count, qTitle, opts, 0, ""));
+                    questions.add(new Question(count, qTitle, opts, -1, ""));
                     count++;
                 }
             }
@@ -245,7 +245,7 @@ public class PdfParserService {
     }
 
     private int charToIndex(String c) {
-        if (c == null) return 0;
+        if (c == null || c.trim().isEmpty()) return -1;
         char ch = Character.toUpperCase(c.trim().charAt(0));
         switch (ch) {
             case 'A': case '1': return 0;
@@ -253,7 +253,7 @@ public class PdfParserService {
             case 'C': case '3': return 2;
             case 'D': case '4': return 3;
             case 'E': case '5': return 4;
-            default: return 0;
+            default: return -1;
         }
     }
 
